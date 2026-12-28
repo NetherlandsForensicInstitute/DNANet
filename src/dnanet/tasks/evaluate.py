@@ -68,6 +68,34 @@ def _build_callbacks(cfg: DictConfig) -> list[L.Callback]:
     return [instantiate(callback_cfg, _convert_='partial') for callback_cfg in callback_specs]
 
 
+def resolve_splitting_args(cfg: DictConfig, checkpoint_cfg: DictConfig) -> dict:
+    """Resolve splitting arguments for evaluation.
+
+    Precedence:
+    1. ``cfg.splitting`` — an explicit empty mapping means "evaluate on the
+       entire dataset" (e.g. a separate test set or negative controls).
+    2. ``checkpoint_cfg.splitting`` — the splitting used during training.
+
+    Returns:
+        A plain dict of splitting keyword arguments (possibly empty).
+
+    Raises:
+        ValueError: If neither config provides splitting arguments.
+    """
+    splitting = cfg.get('splitting')
+    if splitting is not None and splitting == {}:
+        logger.info('Found empty splitting arguments, using entire dataset for evaluation.')
+        return {}
+    if splitting:
+        logger.info('Loading splitting arguments from provided config: {}.', splitting)
+        return dict(splitting)
+    checkpoint_splitting = checkpoint_cfg.get('splitting')
+    if checkpoint_splitting:
+        logger.info('Loading splitting arguments from checkpoint config: {}.', checkpoint_splitting)
+        return dict(checkpoint_splitting)
+    raise ValueError('Found unexpected splitting arguments.')
+
+
 def run(
     cfg: DictConfig,
     dataset: Dataset | None = None,
@@ -107,6 +135,8 @@ def run(
 
     # Load the original training config from checkpoint
     checkpoint_cfg = OmegaConf.load(checkpoint_config_path)
+    if not isinstance(checkpoint_cfg, DictConfig):
+        raise ValueError(f'Checkpoint config must be a YAML mapping: {checkpoint_config_path}')
     logger.info('Loaded checkpoint config from {}', checkpoint_config_path)
 
     # -- Build model and loss from checkpoint config -----------------------
@@ -150,14 +180,7 @@ def run(
             dataset._transform = instantiate(cfg.model.data_transform_active)
 
     # Splitting arguments
-    if splitting_args := cfg.get('splitting') == {}:
-        logger.info('Found empty splitting arguments, using entire dataset for evaluation.')
-    elif splitting_args := cfg.get('splitting'):
-        logger.info('Loading splitting arguments from provided config: {}.', splitting_args)
-    elif splitting_args := checkpoint_cfg.get('splitting'):
-        logger.info('Loading splitting arguments from checkpoint config: {}.', splitting_args)
-    else:
-        raise ValueError(f'Found unexpected splitting arguments.')
+    splitting_args = resolve_splitting_args(cfg, checkpoint_cfg)
 
     # load datamodule with the same seed and split from the checkpoint config
     datamodule = instantiate(
