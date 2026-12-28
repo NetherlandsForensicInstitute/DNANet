@@ -86,6 +86,44 @@ class TestGetPeakData:
         with pytest.raises(ValueError, match='strategy must be'):
             get_peak_data(HID_DIR / '1A2_A01_01.hid', self.scaling, data_loading_strategy='invalid')
 
+    def test_default_baseline_method_matches_hardcoded_behaviour(self):
+        """The baseline_method default must reproduce the previous hard-coded
+        baseline_superior behaviour exactly."""
+        default = get_peak_data(
+            HID_DIR / '1A2_A01_01.hid', self.scaling, data_loading_strategy='superior'
+        )
+        explicit = get_peak_data(
+            HID_DIR / '1A2_A01_01.hid',
+            self.scaling,
+            data_loading_strategy='superior',
+            baseline_method='superior',
+        )
+        assert default is not None and explicit is not None
+        assert np.array_equal(default, explicit)
+
+    def test_baseline_method_classic_differs_from_superior(self):
+        """baseline_method='classic' must actually change the subtraction."""
+        data_superior = get_peak_data(
+            HID_DIR / '1A2_A01_01.hid', self.scaling, data_loading_strategy='superior'
+        )
+        data_classic = get_peak_data(
+            HID_DIR / '1A2_A01_01.hid',
+            self.scaling,
+            data_loading_strategy='superior',
+            baseline_method='classic',
+        )
+        assert data_superior is not None and data_classic is not None
+        assert not np.array_equal(data_superior, data_classic)
+
+    def test_unknown_baseline_method_raises(self):
+        with pytest.raises(ValueError, match='Unknown baseline method'):
+            get_peak_data(
+                HID_DIR / '1A2_A01_01.hid',
+                self.scaling,
+                data_loading_strategy='superior',
+                baseline_method='nope',
+            )
+
     def test_ladder_has_data(self):
         """Ladder files should also parse successfully."""
         data = get_peak_data(

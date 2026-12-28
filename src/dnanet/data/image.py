@@ -73,6 +73,9 @@ class HIDImage(TrainableElement):
         allele_annotation: Pre-built allele-level annotation (e.g. from cache).
         load_in_memory: Keep the loaded data in memory.
         data_loading_strategy: One of "raw", "analyzed", "superior".
+        baseline_method: Baseline subtraction method used when
+            ``data_loading_strategy='superior'`` ('classic', 'superior' or
+            'enhanced'). Ignored for other strategies.
         meta: Additional metadata dictionary.
     """
 
@@ -86,12 +89,14 @@ class HIDImage(TrainableElement):
         allele_annotation: AlleleAnnotation | None = None,
         load_in_memory: bool = True,
         data_loading_strategy: str = 'superior',
+        baseline_method: str = 'superior',
         meta: MutableMapping[str, Any] | None = None,
     ) -> None:
         self.path = Path(path)
         self.include_size_standard = include_size_standard
         self.load_in_memory = load_in_memory
         self.data_loading_strategy = data_loading_strategy
+        self.baseline_method = baseline_method
         self.scaling_strategy = scaling_strategy
 
         self._adjusted_panel = adjusted_panel
@@ -156,7 +161,12 @@ class HIDImage(TrainableElement):
         if not self.path.exists():
             raise FileNotFoundError(str(self.path))
 
-        profile = get_peak_data(self.path, self.scaling_strategy, self.data_loading_strategy)
+        profile = get_peak_data(
+            self.path,
+            self.scaling_strategy,
+            self.data_loading_strategy,
+            baseline_method=self.baseline_method,
+        )
         if profile is None:
             return None
 

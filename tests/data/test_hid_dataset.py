@@ -1,5 +1,6 @@
 """Tests for HIDDataset — file discovery, annotation mapping, and loading."""
 
+import numpy as np
 import pytest
 
 from tests.conftest import RD_DIR
@@ -118,6 +119,23 @@ class TestHIDDatasetIntegration:
         assert not any(a.data.any() for a in high_anns), (
             'unreachable threshold should remove all adjusted peaks'
         )
+
+    def test_baseline_method_changes_loaded_data(self, nfi_rnd_kit):
+        """Regression guard: baseline_method must reach the data loading.
+        classic and superior baseline subtraction produce different signals,
+        and the cache key must keep the two caches apart."""
+        ds_superior = _make_hid_dataset(baseline_method='superior')
+        ds_classic = _make_hid_dataset(baseline_method='classic')
+
+        assert ds_superior._cache_dir != ds_classic._cache_dir
+
+        differs = False
+        for i in range(len(ds_superior)):
+            a, b = ds_superior[i], ds_classic[i]
+            if a.data is not None and b.data is not None and not np.array_equal(a.data, b.data):
+                differs = True
+                break
+        assert differs, 'classic and superior baseline must produce different data'
 
     def test_set_transform_public_api(self, nfi_rnd_kit):
         """Regression test (B6): swapping the dataset transform used to poke

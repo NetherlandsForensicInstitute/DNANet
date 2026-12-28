@@ -17,6 +17,7 @@ dataset:
   allow_missing_annotations: false
   include_size_standard: true
   data_loading_strategy: superior  # raw, analyzed, or superior
+  baseline_method: superior  # classic, superior, or enhanced (applies with data_loading_strategy=superior)
   adjustment_of_annotations: top  # top, complete, or null
   annotation_peak_threshold: 0  # min RFU for a scanpoint to count as a peak during adjustment
   transform: ${oc.select:model.data_transform_active,${oc.select:model.data_transform,null}}  # get transform from training/evaluation task, or null if not defined

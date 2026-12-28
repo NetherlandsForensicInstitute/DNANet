@@ -15,6 +15,7 @@ dataset:
   skip_if_invalid_ladder: true
   include_size_standard: true
   data_loading_strategy: superior  # raw, analyzed, or superior
+  baseline_method: superior  # classic, superior, or enhanced (applies with data_loading_strategy=superior)
   adjustment_of_annotations: top  # top, complete, or null
   annotation_peak_threshold: 0  # min RFU for a scanpoint to count as a peak during adjustment
   transform: ${oc.select:model.data_transform_active,${oc.select:model.data_transform,null}} # task-specific transform (e.g. evaluate wraps it), falls back to model's base transform

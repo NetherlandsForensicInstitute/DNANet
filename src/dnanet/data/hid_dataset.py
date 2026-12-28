@@ -133,6 +133,7 @@ class HIDDataset(Dataset, TransformableDataset):
         skip_if_invalid_ladder: bool = False,
         include_size_standard: bool = False,
         data_loading_strategy: str = 'superior',
+        baseline_method: str = 'superior',
         transform: TransformDataCallable | None = None,
         # When True, the cache is fully realized into RAM after build/load.
         load_in_memory: bool = False,
@@ -157,6 +158,7 @@ class HIDDataset(Dataset, TransformableDataset):
         self.skip_if_invalid_ladder = skip_if_invalid_ladder
         self.include_size_standard = include_size_standard
         self.data_loading_strategy = data_loading_strategy
+        self.baseline_method = baseline_method
         self._transform = transform
         self.load_in_memory = load_in_memory
         self.allow_missing_annotations = allow_missing_annotations
@@ -182,6 +184,7 @@ class HIDDataset(Dataset, TransformableDataset):
             skip_if_invalid_ladder=self.skip_if_invalid_ladder,
             allow_missing_annotations=self.allow_missing_annotations,
             annotation_peak_threshold=self.annotation_peak_threshold,
+            baseline_method=self.baseline_method,
         )
 
         self._cache_validate = cache_validate
@@ -200,6 +203,7 @@ class HIDDataset(Dataset, TransformableDataset):
             skip_if_invalid_ladder=self.skip_if_invalid_ladder,
             allow_missing_annotations=self.allow_missing_annotations,
             annotation_peak_threshold=self.annotation_peak_threshold,
+            baseline_method=self.baseline_method,
         )
 
         self._resolve_cache(config_payload)
@@ -388,6 +392,7 @@ class HIDDataset(Dataset, TransformableDataset):
                 adjusted_panel=current_panel,
                 include_size_standard=self.include_size_standard,
                 data_loading_strategy=self.data_loading_strategy,
+                baseline_method=self.baseline_method,
                 allele_annotation=allele_annotation,
                 load_in_memory=True,  # force in-memory just long enough to write it
             )
@@ -679,6 +684,8 @@ class HIDDataset(Dataset, TransformableDataset):
             path=entry.path,
             scaling_strategy=self._scaling,
             include_size_standard=self.include_size_standard,
+            data_loading_strategy=self.data_loading_strategy,
+            baseline_method=self.baseline_method,
             load_in_memory=False,
         )
 
@@ -724,6 +731,8 @@ class HIDDataset(Dataset, TransformableDataset):
             scaling_strategy=self._scaling,
             adjusted_panel=adjusted_panel,
             include_size_standard=self.include_size_standard,
+            data_loading_strategy=self.data_loading_strategy,
+            baseline_method=self.baseline_method,
             allele_annotation=allele_annotation,
             load_in_memory=False,
             meta=meta,
