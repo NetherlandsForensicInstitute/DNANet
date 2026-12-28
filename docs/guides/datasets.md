@@ -157,4 +157,4 @@ dataset_strategy:
   _target_: dnanet.data.strategies.datasets.my_dataset.MyDatasetStrategy
 ```
 
-3. **Run**: `dnanet task=train data=my_dataset model=unet training=segmentation`
+3. **Run**: `dnanet task=train data=my_dataset model=unet train=segmentation`

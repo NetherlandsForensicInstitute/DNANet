@@ -37,16 +37,16 @@ electrophoresis instruments.
 pip install -e ".[dev]"
 
 # Train a U-Net on the NFI R&D dataset
-dnanet task=train data=dnanet_rd model=unet training=segmentation
+dnanet task=train data=dnanet_rd model=unet train=segmentation
 
 # Train on ProvedIt dataset
-dnanet task=train data=provedit model=unet training=segmentation
+dnanet task=train data=provedit model=unet train=segmentation
 
 # Evaluate a checkpoint
 dnanet task=evaluate data=dnanet_rd model=unet checkpoint=outputs/.../checkpoints/best.ckpt
 
 # 5-fold cross-validation
-dnanet task=cross_validate data=dnanet_rd model=unet training=segmentation
+dnanet task=cross_validate data=dnanet_rd model=unet train=segmentation
 
 # Call alleles with a trained model
 dnanet task=infer checkpoint=best.ckpt kit=PPF6C hid_profiles='["sample.HID"]'

@@ -71,3 +71,18 @@ class TestConfigComposition:
             cfg = OmegaConf.load(f'conf/model/{name}.yaml')
             assert 'architecture' in cfg
             assert '_target_' in cfg.architecture
+
+    def test_train_group_override_composes(self):
+        """The documented override key is the 'train' config group
+        (conf/train/), which model configs pull in via
+        ``/train@_global_.train``. There is no 'training' group; commands
+        like ``training=segmentation`` or ``training.learning_rate=…``
+        are rejected by Hydra."""
+        cfg = _compose('task=train', 'model=unet', 'train=segmentation')
+        assert cfg.train.type == 'segmentation'
+
+        cfg = _compose('task=train', 'model=unet', 'train=classification')
+        assert cfg.train.type == 'classification'
+
+        cfg = _compose('task=train', 'model=unet', 'train.learning_rate=0.5')
+        assert cfg.train.learning_rate == 0.5

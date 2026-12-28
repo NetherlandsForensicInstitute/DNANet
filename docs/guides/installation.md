@@ -45,7 +45,7 @@ missing or empty:
 
 ```bash
 pip install 'dnanet[hub]'   # or: pdm install -G hub
-dnanet task=train data=dnanet_rd model=unet training=segmentation
+dnanet task=train data=dnanet_rd model=unet train=segmentation
 ```
 
 Disable it with `data.dataset.hf_repo_id=null`, or pin a version with
