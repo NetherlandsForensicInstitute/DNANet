@@ -13,10 +13,10 @@ Design pattern: **Facade**
 
 Usage::
 
-    dnanet task=train model=unet training=segmentation
-    dnanet task=train model=autoencoder training=reconstruction
-    dnanet task=train model=peak_classifier data=peaks_rd training=classification
-    dnanet task=train model=peaknet training=peaknet
+    dnanet task=train model=unet train=segmentation
+    dnanet task=train model=autoencoder train=reconstruction
+    dnanet task=train model=peak_classifier data=peaks_rd train=classification
+    dnanet task=train model=peaknet train=peaknet
 """
 
 from __future__ import annotations

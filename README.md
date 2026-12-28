@@ -194,7 +194,7 @@ dnanet task=evaluate data=dnanet_rd model=unet checkpoint=outputs/.../best.ckpt
 dnanet task=cross_validate data=dnanet_rd model=unet
 
 # Override any config from CLI
-dnanet task=train data=dnanet_rd model=unet training.learning_rate=0.0001 training.batch_size=32
+dnanet task=train data=dnanet_rd model=unet train.learning_rate=0.0001 train.batch_size=32
 
 # Call alleles in new profiles with a trained model
 dnanet task=infer checkpoint=outputs/.../best.ckpt kit=PPF6C hid_profiles='["sample.HID"]'

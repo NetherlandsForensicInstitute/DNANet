@@ -172,5 +172,5 @@ files.
 
 ```bash
 # Compose any combination
-dnanet data=provedit model=autoencoder training=reconstruction logging=tensorboard
+dnanet data=provedit model=autoencoder train=reconstruction logging=tensorboard
 ```

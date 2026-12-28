@@ -14,7 +14,7 @@ Design pattern: **Command**
 Usage:
     dnanet task=train data=dnanet_rd model=unet
     dnanet task=evaluate checkpoint=/path/to/model.ckpt
-    dnanet task=cross_validate training.n_folds=5
+    dnanet task=cross_validate splitting=cross_validate
 """
 
 from __future__ import annotations

@@ -2,7 +2,7 @@
 
 DNANet uses [Hydra](https://hydra.cc/) for hierarchical configuration
 composition. The master config at `conf/config.yaml` merges independent
-config groups (data, model, training, evaluation, logging) into a single
+config groups (splitting, data, task, model, logging) into a single
 resolved config object.
 
 ## Master Config
@@ -10,16 +10,15 @@ resolved config object.
 ```yaml
 # conf/config.yaml
 defaults:
+  - splitting: train_val
   - data: dnanet_rd
+  - task: train
   - model: unet
-  - training: segmentation
-  - evaluation: segmentation
-  - logging: mlflow
+  - logging: csvlogger
   - _self_
 
-task: train              # One of: train, evaluate, cross_validate
 seed: 42                 # Random seed for reproducibility
-output_dir: outputs/${now:%Y-%m-%d_%H-%M-%S}
+output_dir: ${hydra:runtime.output_dir}
 verbosity: INFO          # DEBUG, INFO, WARNING, ERROR
 checkpoint: null         # Path to checkpoint (for evaluate/resume)
 ```
@@ -120,21 +119,23 @@ loss:
 Combines local peak-window features with full-profile context from the
 autoencoder encoder.
 
-### Training (`conf/training/`)
+### Training (`conf/train/`)
 
-Controls the training loop, optimizer, scheduler, and callbacks.
+Controls the training loop, optimizer, scheduler, and callbacks. You do not
+select this group directly: each model config (`conf/model/*.yaml`) pulls in
+the matching train config via `/train@_global_.train` (e.g. `model=peaknet`
+selects `train/peaknet.yaml`). Override individual values with
+`train.<key>=<value>`.
 
 | Key | Type | Description |
 |-----|------|-------------|
-| `type` | str | `segmentation`, `classification`, `reconstruction` |
+| `type` | str | `segmentation`, `classification`, `reconstruction`, `peaknet` |
 | `max_epochs` | int | Maximum training epochs |
 | `batch_size` | int | Batch size |
 | `learning_rate` | float | Initial learning rate |
 | `weight_decay` | float | L2 regularization |
-| `val_fraction` | float | Fraction of data for validation (0.0–1.0) |
 | `num_workers` | int | DataLoader workers |
 | `threshold` | float | Prediction threshold (segmentation only) |
-| `n_folds` | int | Number of cross-validation folds |
 
 #### Early Stopping
 
@@ -193,11 +194,11 @@ mlflow:
 
 ```bash
 # Override nested keys with dot notation
-dnanet training.learning_rate=0.001 training.max_epochs=100
+dnanet train.learning_rate=0.001 train.max_epochs=100
 
 # Override list values
 dnanet model.architecture.kernel_size=[3,7]
 
 # Multi-run (sweep)
-dnanet -m training.learning_rate=0.001,0.0001,0.00001
+dnanet -m train.learning_rate=0.001,0.0001,0.00001
 ```
