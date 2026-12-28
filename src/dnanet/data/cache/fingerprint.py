@@ -54,6 +54,7 @@ def _config_payload(
     adjustment_of_annotations: str | None,
     skip_if_invalid_ladder: bool,
     allow_missing_annotations: bool,
+    annotation_peak_threshold: int = 0,
 ) -> dict[str, Any]:
     return {
         'cache_version': CACHE_VERSION,
@@ -65,6 +66,7 @@ def _config_payload(
         'adjustment_of_annotations': adjustment_of_annotations,
         'skip_if_invalid_ladder': skip_if_invalid_ladder,
         'allow_missing_annotations': allow_missing_annotations,
+        'annotation_peak_threshold': annotation_peak_threshold,
     }
 
 
@@ -77,6 +79,7 @@ def compute_key(
     adjustment_of_annotations: str | None,
     skip_if_invalid_ladder: bool,
     allow_missing_annotations: bool,
+    annotation_peak_threshold: int = 0,
 ) -> str:
     """16-char hex cache key derived from config only."""
     payload = _config_payload(
@@ -88,6 +91,7 @@ def compute_key(
         adjustment_of_annotations=adjustment_of_annotations,
         skip_if_invalid_ladder=skip_if_invalid_ladder,
         allow_missing_annotations=allow_missing_annotations,
+        annotation_peak_threshold=annotation_peak_threshold,
     )
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
 
@@ -180,6 +184,7 @@ def build_config_payload(
     adjustment_of_annotations: str | None,
     skip_if_invalid_ladder: bool,
     allow_missing_annotations: bool,
+    annotation_peak_threshold: int = 0,
 ) -> dict[str, Any]:
     """Public helper so HIDDataset can compute the payload once."""
     return _config_payload(
@@ -191,4 +196,5 @@ def build_config_payload(
         adjustment_of_annotations=adjustment_of_annotations,
         skip_if_invalid_ladder=skip_if_invalid_ladder,
         allow_missing_annotations=allow_missing_annotations,
+        annotation_peak_threshold=annotation_peak_threshold,
     )

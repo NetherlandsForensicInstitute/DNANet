@@ -101,6 +101,25 @@ class TestHIDDatasetIntegration:
         ds = _make_hid_dataset(adjustment_of_annotations='top')
         assert len(ds) >= 1
 
+    def test_annotation_peak_threshold_controls_adjustment(self, nfi_rnd_kit):
+        """Regression test: the annotation-adjustment threshold was hard-coded
+        to 0 and no config value reached it. annotation_peak_threshold must
+        reach the adjustment: an unreachable threshold removes all peaks."""
+        ds_low = _make_hid_dataset(adjustment_of_annotations='top', annotation_peak_threshold=0)
+        ds_high = _make_hid_dataset(
+            adjustment_of_annotations='top', annotation_peak_threshold=10**9
+        )
+
+        low_anns = [img.annotation for img in ds_low if img.annotation is not None]
+        high_anns = [img.annotation for img in ds_high if img.annotation is not None]
+
+        assert low_anns, 'Expected annotated images'
+        assert any(a.data.any() for a in low_anns), 'threshold=0 should keep adjusted peaks'
+        assert high_anns, 'Expected annotated images'
+        assert not any(
+            a.data.any() for a in high_anns
+        ), 'unreachable threshold should remove all adjusted peaks'
+
 
 class TestHuggingFaceDownload:
     def test_downloads_when_repo_id_given(self, monkeypatch):
