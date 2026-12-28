@@ -61,11 +61,12 @@ class TestParseCalledAlleles:
         allele_names = {a.name for a in d3.alleles}
         assert allele_names == {'14', '15', '17'}
 
-    def test_d3s1358_heights(self, nfi_rnd_kit, allele_report, monkeypatch, nfi_rnd_dataset):
+    def test_d3s1358_heights(self, nfi_rnd_kit, allele_report, nfi_rnd_dataset):
         """D3S1358 allele heights should match reference."""
         dataset_strat = nfi_rnd_dataset
-        monkeypatch.setattr(type(dataset_strat), 'READ_ANNOTATION_HEIGHTS', True)
-        markers = dataset_strat.parse_annotations(allele_report, nfi_rnd_kit)['1_11148_1A2']
+        markers = dataset_strat.parse_annotations(
+            allele_report, nfi_rnd_kit, read_annotation_heights=True
+        )['1_11148_1A2']
         d3 = next(m for m in markers.data if m.name == 'D3S1358')
         height_map = {a.name: a.height for a in d3.alleles}
         assert height_map['14'] == 3950.0

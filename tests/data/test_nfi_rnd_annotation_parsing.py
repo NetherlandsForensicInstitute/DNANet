@@ -4,10 +4,12 @@ from pathlib import Path
 
 import numpy as np
 
+from tests.conftest import RD_DIR
 from dnanet.core.allele import Allele
 from dnanet.core.marker import Marker
 from dnanet.core.constants import LabelCategory
 from dnanet.core.annotation import SpanAnnotation, AlleleAnnotation, ScanpointAnnotation
+from dnanet.data.strategies import PowerPlexFusion6CStrategy
 from dnanet.data.strategies.datasets.nfi_rnd import NFIRnDStrategy
 
 
@@ -191,3 +193,34 @@ def test_parse_span_annotation_merges_multiple_annotators(monkeypatch, tmp_path)
     stutter_idx = list(LabelCategory).index(LabelCategory.STUTTER)
     assert np.all(class_indices[0, 2:5] == allele_idx)
     assert np.all(class_indices[0, 6:8] == stutter_idx)
+
+
+def _collected_allele_heights(root, scaling, strategy):
+    heights = []
+    for _path, annotation, _ladder in strategy.collect_dataset_files(root, scaling):
+        if isinstance(annotation, AlleleAnnotation):
+            for marker in annotation.data:
+                for allele in marker.alleles:
+                    if allele.height is not None:
+                        heights.append(allele.height)
+    return heights
+
+
+def test_read_annotation_heights_constructor_argument():
+    """D3: READ_ANNOTATION_HEIGHTS was a class attribute with no way to
+    enable it per-strategy instance; it is now a constructor argument.
+    Analyst heights from DTL AlleleReports must be parsed when enabled."""
+    scaling = PowerPlexFusion6CStrategy()
+
+    signature = NFIRnDStrategy('DTL', read_annotation_heights=True).cache_signature()
+    assert signature['read_annotation_heights'] is True
+
+    heights_on = _collected_allele_heights(
+        RD_DIR, scaling, NFIRnDStrategy('DTL', read_annotation_heights=True)
+    )
+    heights_off = _collected_allele_heights(
+        RD_DIR, scaling, NFIRnDStrategy('DTL', read_annotation_heights=False)
+    )
+
+    assert heights_on, 'read_annotation_heights=True should parse analyst heights'
+    assert not heights_off, 'default must not parse heights'
