@@ -155,6 +155,7 @@ def _batch_with_markers(markers: list[Marker]):
         ],
     )
 
+
 def test_allele_metrics_exclude_non_autosomal_filters_ground_truth():
     """Regression test: the caller drops AMEL from predictions when
     ``exclude_non_autosomal`` is set (conf/evaluate/*.yaml), but the ground
@@ -180,6 +181,7 @@ def test_allele_metrics_exclude_non_autosomal_filters_ground_truth():
 
     assert module.logged['test/allele_recall'] == pytest.approx(1.0)
 
+
 def test_allele_metrics_keep_ground_truth_when_not_excluding():
     """Without ``exclude_non_autosomal``, AMEL ground truth still counts."""
     autosomal = _marker('D5S818', 0, ['13', '15'])
@@ -202,6 +204,7 @@ def test_allele_metrics_keep_ground_truth_when_not_excluding():
 
     # AMEL ground truth is never predicted -> recall is below 1
     assert module.logged['test/allele_recall'] < 1.0
+
 
 def test_allele_metrics_callback_accepts_peaknet_metadata_batch():
     gt_marker = _marker('D5S818', 0, ['13'])

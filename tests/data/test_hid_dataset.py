@@ -3,6 +3,7 @@
 import pytest
 
 from tests.conftest import RD_DIR
+from dnanet.data.image import HIDImage
 from dnanet.data.strategies import NFIRnDStrategy, PowerPlexFusion6CStrategy
 from dnanet.data.hid_dataset import HIDDataset
 
@@ -106,9 +107,7 @@ class TestHIDDatasetIntegration:
         to 0 and no config value reached it. annotation_peak_threshold must
         reach the adjustment: an unreachable threshold removes all peaks."""
         ds_low = _make_hid_dataset(adjustment_of_annotations='top', annotation_peak_threshold=0)
-        ds_high = _make_hid_dataset(
-            adjustment_of_annotations='top', annotation_peak_threshold=10**9
-        )
+        ds_high = _make_hid_dataset(adjustment_of_annotations='top', annotation_peak_threshold=10**9)
 
         low_anns = [img.annotation for img in ds_low if img.annotation is not None]
         high_anns = [img.annotation for img in ds_high if img.annotation is not None]
@@ -116,9 +115,28 @@ class TestHIDDatasetIntegration:
         assert low_anns, 'Expected annotated images'
         assert any(a.data.any() for a in low_anns), 'threshold=0 should keep adjusted peaks'
         assert high_anns, 'Expected annotated images'
-        assert not any(
-            a.data.any() for a in high_anns
-        ), 'unreachable threshold should remove all adjusted peaks'
+        assert not any(a.data.any() for a in high_anns), (
+            'unreachable threshold should remove all adjusted peaks'
+        )
+
+    def test_set_transform_public_api(self, nfi_rnd_kit):
+        """Regression test (B6): swapping the dataset transform used to poke
+        the private ``_transform`` attribute. The public set_transform() must
+        apply the given transform to __getitem__ items, and None removes it."""
+        ds = _make_hid_dataset()
+        seen = []
+
+        def fake_transform(image):
+            seen.append(image)
+            return 'transformed'
+
+        ds.set_transform(fake_transform)
+        assert ds[0] == 'transformed'
+        assert len(seen) == 1
+
+        ds.set_transform(None)
+        assert isinstance(ds[0], HIDImage)
+        assert len(seen) == 1
 
 
 class TestHuggingFaceDownload:

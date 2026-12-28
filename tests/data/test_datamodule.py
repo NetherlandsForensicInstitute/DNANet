@@ -10,6 +10,7 @@ import pytest
 from torch.utils.data import Dataset, ConcatDataset
 
 from dnanet.data.image import HIDImage
+from dnanet.data.dataset import TransformableDataset
 from dnanet.core.annotation import ScanpointAnnotation
 from dnanet.data.datamodule import DNANetDataModule
 from dnanet.data.transformer import CombinedTransformer, SegmentationTransformer
@@ -24,13 +25,25 @@ class SplitStrategy:
         return dataset.split(fraction=fraction, seed=seed)
 
 
-class SplitPreservingDataset(Dataset):
+class SplitPreservingDataset(Dataset, TransformableDataset):
     """Test-local dataset double that keeps transforms across splits."""
 
     def __init__(self, data, transform=None, dataset_strategy=None) -> None:
         self._data = list(data)
-        self.transform = transform
-        self.dataset_strategy = dataset_strategy or SplitStrategy()
+        self._transform = transform
+        self._dataset_strategy = dataset_strategy or SplitStrategy()
+
+    @property
+    def images(self) -> list[HIDImage]:
+        return self._data
+
+    @property
+    def transform(self):
+        return self._transform
+
+    @property
+    def dataset_strategy(self):
+        return self._dataset_strategy
 
     def __len__(self) -> int:
         return len(self._data)
@@ -178,3 +191,60 @@ class TestDNANetDataModule:
         dm = DNANetDataModule(SplitPreservingDataset([]), batch_size=1)
         dm.setup('validate')
         dm.setup('predict')
+
+
+class TestTrainTransform:
+    def test_train_transform_applies_only_to_train_split(
+        self,
+        segmentation_dataset: SplitPreservingDataset,
+    ) -> None:
+        """Regression test: augmentation had no train-only home — the transform
+        lives on the dataset, so train and val Subsets share it and any
+        augmentation also runs on validation (and test). A ``train_transform``
+        passed to the datamodule must apply to the train split only."""
+        dm_plain = DNANetDataModule(
+            segmentation_dataset,
+            batch_size=4,
+            val_fraction=0.2,
+            seed=42,
+            shuffle_train=False,
+        )
+        dm_plain.setup('fit')
+        x_plain_train, _ = next(iter(dm_plain.train_dataloader()))
+        x_plain_val, _ = next(iter(dm_plain.val_dataloader()))
+
+        dm_aug = DNANetDataModule(
+            segmentation_dataset,
+            batch_size=4,
+            val_fraction=0.2,
+            seed=42,
+            shuffle_train=False,
+            train_transform=lambda pair: (pair[0] * 2, pair[1]),
+        )
+        dm_aug.setup('fit')
+        x_train, _ = next(iter(dm_aug.train_dataloader()))
+        x_val, _ = next(iter(dm_aug.val_dataloader()))
+
+        assert torch.equal(x_val, x_plain_val), 'validation split must not be augmented'
+        assert torch.equal(x_train, x_plain_train * 2), 'train inputs must be augmented'
+
+    def test_train_transform_not_applied_in_whole_dataset_test_mode(
+        self,
+        segmentation_dataset: SplitPreservingDataset,
+    ) -> None:
+        """Regression test (review): with no splitting kwargs, setup('test')
+        uses the entire dataset as the test set. Augmentation must not wrap
+        it — the train transform applies to train items only."""
+        dm_plain = DNANetDataModule(segmentation_dataset, batch_size=2)
+        dm_plain.setup('test')
+        x_plain, _ = next(iter(dm_plain.test_dataloader()))
+
+        dm_aug = DNANetDataModule(
+            segmentation_dataset,
+            batch_size=2,
+            train_transform=lambda pair: (pair[0] * 2, pair[1]),
+        )
+        dm_aug.setup('test')
+        x_aug, _ = next(iter(dm_aug.test_dataloader()))
+
+        assert torch.equal(x_plain, x_aug), 'whole-dataset test mode must not augment'

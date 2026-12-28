@@ -13,6 +13,28 @@ from dnanet.data.splitting import dataset_splitter
 
 if TYPE_CHECKING:
     from dnanet.data.dataset import TransformableDataset
+    from dnanet.data.transformer import TransformDataCallable
+
+
+class _TrainTransformWrapper(Dataset):
+    """Applies a train-only transform on top of another dataset.
+
+    The wrapped dataset (e.g. the train ``Subset``) produces its normal
+    items — an :class:`~dnanet.data.image.HIDImage` when it has no own
+    transform, or the pair its own transform produced — and the wrapper
+    then applies ``transform`` to each item. This keeps augmentation out of
+    the validation and test splits, which share the same underlying dataset.
+    """
+
+    def __init__(self, dataset: Dataset, transform: TransformDataCallable) -> None:
+        self._dataset = dataset
+        self._transform = transform
+
+    def __len__(self) -> int:
+        return len(self._dataset)
+
+    def __getitem__(self, index: int):
+        return self._transform(self._dataset[index])
 
 
 class DNANetDataModule(L.LightningDataModule):
@@ -23,6 +45,8 @@ class DNANetDataModule(L.LightningDataModule):
         batch_size: Batch size for DataLoaders.
         num_workers: Number of DataLoader workers.
         dataset_strategy: Optional override for the dataset's splitting strategy.
+        train_transform: Optional transform applied to each training item
+            only (augmentation). Validation and test items are untouched.
         **split_kwargs: Passed to dataset_splitter. Supports val_fraction,
             test_fraction, seed, and any strategy-specific kwargs (e.g.
             genotype_aware, stratify_noc). K-fold is not supported here.
@@ -34,6 +58,7 @@ class DNANetDataModule(L.LightningDataModule):
         batch_size: int = 16,
         num_workers: int = 0,
         shuffle_train: bool = True,
+        train_transform: TransformDataCallable | None = None,
         **split_kwargs,
     ) -> None:
         super().__init__()
@@ -43,6 +68,7 @@ class DNANetDataModule(L.LightningDataModule):
         self.num_workers = num_workers
         self._split_kwargs = split_kwargs
         self.shuffle_train = shuffle_train
+        self._train_transform = train_transform
 
         self._train_dataset: Dataset | None = None
         self._val_dataset: Dataset | None = None
@@ -81,6 +107,10 @@ class DNANetDataModule(L.LightningDataModule):
             # If no splitting arguments are provided and splitting is prepared for testing, we use
             # the entire dataset that is stored in `train` for testing.
             test, train, val = train, None, None
+        if self._train_transform is not None and train is not None:
+            # Augmentation must not leak into the val/test splits, which share
+            # the same underlying dataset as the train split.
+            train = _TrainTransformWrapper(train, self._train_transform)
         self._train_dataset = train  # type: ignore[assignment]
         self._val_dataset = val  # type: ignore[assignment]
         self._test_dataset = test  # type: ignore[assignment]

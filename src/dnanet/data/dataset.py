@@ -21,3 +21,12 @@ class TransformableDataset(abc.ABC):  # noqa: D101
     @abc.abstractmethod
     def dataset_strategy(self) -> DatasetStrategy:
         raise NotImplementedError
+
+    def set_transform(self, transform: TransformDataCallable | None) -> None:
+        """Set the transform applied to each item by ``__getitem__``.
+
+        Public replacement for assigning ``dataset._transform`` directly
+        (used, e.g., by the evaluate task to switch in an inference-time
+        transform). Pass ``None`` to remove the transform.
+        """
+        self._transform = transform

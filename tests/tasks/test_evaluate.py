@@ -8,8 +8,10 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
 from omegaconf import OmegaConf, DictConfig
+from torch.utils.data import ConcatDataset
 
-from dnanet.tasks.evaluate import run, resolve_splitting_args
+from dnanet.data.dataset import TransformableDataset
+from dnanet.tasks.evaluate import run, resolve_splitting_args, _apply_active_transform
 
 
 if TYPE_CHECKING:
@@ -54,6 +56,54 @@ def test_missing_splitting_raises():
 # ---------------------------------------------------------------------------
 # A2: save_predictions must use the test split, not the train split
 # ---------------------------------------------------------------------------
+
+
+class _RecordingDataset(TransformableDataset):
+    """Dataset double that records what the public set_transform() received.
+
+    Deliberately does not declare a ``_transform`` attribute of its own:
+    the legacy private-state poke (``ds._transform = ...``) would silently
+    succeed on any object, while ``set_transform`` must be called.
+    """
+
+    def __init__(self) -> None:
+        self.transforms: list = []
+
+    def __len__(self) -> int:
+        return 0
+
+    @property
+    def images(self):
+        return []
+
+    @property
+    def transform(self):
+        return None
+
+    @property
+    def dataset_strategy(self):
+        return None
+
+    def set_transform(self, transform) -> None:
+        self.transforms.append(transform)
+
+
+def test_apply_active_transform_uses_public_set_transform():
+    """Regression test: evaluate.py poked ``ds._transform`` directly instead
+    of going through a public API. The active transform must be applied via
+    ``set_transform`` on the dataset itself."""
+    ds = _RecordingDataset()
+    sentinel = object()
+    _apply_active_transform(ds, sentinel)
+    assert ds.transforms == [sentinel]
+
+
+def test_apply_active_transform_covers_every_concat_dataset():
+    ds_a, ds_b = _RecordingDataset(), _RecordingDataset()
+    sentinel = object()
+    _apply_active_transform(ConcatDataset([ds_a, ds_b]), sentinel)
+    assert ds_a.transforms == [sentinel]
+    assert ds_b.transforms == [sentinel]
 
 
 class _FakeDataModule:

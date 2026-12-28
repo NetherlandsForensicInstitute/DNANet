@@ -31,6 +31,23 @@ if TYPE_CHECKING:
     from torch.utils.data import Dataset
 
     from dnanet.modules import BaseTaskModule
+    from dnanet.data.transformer import TransformDataCallable
+
+
+def _apply_active_transform(dataset: Dataset, transform: TransformDataCallable) -> None:
+    """Apply the inference-time transform through the public set_transform API.
+
+    Covers every dataset inside a ConcatDataset. Datasets without transform
+    support are skipped with a warning instead of being silently poked.
+    """
+    from dnanet.data.dataset import TransformableDataset
+
+    targets = dataset.datasets if isinstance(dataset, ConcatDataset) else [dataset]
+    for ds in targets:
+        if isinstance(ds, TransformableDataset):
+            ds.set_transform(transform)
+        else:
+            logger.warning('Dataset {} has no transform support; skipping', type(ds).__name__)
 
 
 def _as_2d_array(array: np.ndarray) -> np.ndarray:
@@ -171,13 +188,9 @@ def run(
         dataset = instantiate(data_cfg.dataset)
 
     # TODO: make combining the CLI config and checkpoint more intuitive in general
-    if 'data_transform_active' in cfg.get('model', ''):
+    if dataset is not None and 'data_transform_active' in cfg.get('model', ''):
         logger.info('Setting dataset transformer to: {}', cfg.model.data_transform_active._target_)
-        if isinstance(dataset, ConcatDataset):
-            for ds in dataset.datasets:
-                ds._transform = instantiate(cfg.model.data_transform_active)
-        else:
-            dataset._transform = instantiate(cfg.model.data_transform_active)
+        _apply_active_transform(dataset, instantiate(cfg.model.data_transform_active))
 
     # Splitting arguments
     splitting_args = resolve_splitting_args(cfg, checkpoint_cfg)
