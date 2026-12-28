@@ -109,6 +109,27 @@ class TestSplittingConfigs:
             assert 'stratify_noc' in cfg.splitting, splitting
             assert 'genotype_aware' in cfg.splitting, splitting
 
+    def test_fractional_splitting_configs_forward_test_set(self):
+        """D5: train_val and train_val_test must forward ``test_set`` so an
+        explicit holdout can be declared in the data config. cross_validate
+        is k-fold based and must not carry it."""
+        for splitting in ('train_val', 'train_val_test'):
+            cfg = _compose('task=train', 'data=dnanet_rd', f'splitting={splitting}')
+            assert 'test_set' in cfg.splitting, splitting
+            assert cfg.splitting.test_set is None
+
+        cfg = _compose('task=train', 'data=dnanet_rd', 'splitting=cross_validate')
+        assert 'test_set' not in cfg.splitting
+
+    def test_data_test_set_override_reaches_splitting(self):
+        cfg = _compose(
+            'task=train',
+            'data=dnanet_rd',
+            'splitting=train_val',
+            'data.test_set=[1A2_A01_01,2A2_A01_02]',
+        )
+        assert cfg.splitting.test_set == ['1A2_A01_01', '2A2_A01_02']
+
     def test_group_by_replica_removed(self):
         """``group_by_replica`` was documented in the data configs but
         never read anywhere in src/."""

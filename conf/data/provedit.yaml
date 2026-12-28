@@ -25,3 +25,6 @@ dataset:
 
 # splitting options
 stratify_noc: false
+# Explicit list of file stems or folder names held out as the test set;
+# forwarded by the fractional splitting configs (null = no explicit holdout).
+test_set: null
