@@ -72,13 +72,29 @@ class NFIRnDStrategy(DatasetStrategy):
         """
         self.annotation_type = annotation_type
         self._span_annotations_path = span_annotations_path
+        self._annotation_source_files: list[Path] = []
 
         assert annotation_type in ['DTH', 'DTL', 'ground_truth', 'span'], (
             f'Invalid annotation type: {annotation_type}'
         )
 
     def cache_signature(self) -> dict:
-        return {'class': self.__class__.__name__, 'annotation_type': self.annotation_type}
+        return {
+            'class': self.__class__.__name__,
+            'annotation_type': self.annotation_type,
+            'span_annotations_path': (
+                str(self._span_annotations_path) if self._span_annotations_path else None
+            ),
+            'read_annotation_heights': self.READ_ANNOTATION_HEIGHTS,
+        }
+
+    def annotation_source_files(self) -> list[Path]:
+        """Annotation/reference/mapping files read during collection.
+
+        Recorded by :meth:`collect_dataset_files`; HIDDataset hashes them so
+        that edited label files invalidate a stale cache.
+        """
+        return self._annotation_source_files
 
     def collect_dataset_files(
         self, root_path: PathLike, scaling_strategy: ScalingStrategy, **kwargs
@@ -95,12 +111,26 @@ class NFIRnDStrategy(DatasetStrategy):
         """
         path = Path(root_path)
 
-        hid_to_ladder_path = list(path.rglob('*best_ladder_paths*'))
+        # One tree walk collects every file pattern this strategy reads, so
+        # large roots are traversed once instead of once per pattern.
+        hid_files: list[Path] = []
+        hid_to_ladder_path: list[Path] = []
+        analyst_sources: list[Path] = []  # AlleleReports + hid_to_annotation maps
+        for file in path.rglob('*'):
+            name = file.name
+            if name.endswith('.hid'):
+                hid_files.append(file)
+            elif 'best_ladder_paths' in name:
+                hid_to_ladder_path.append(file)
+            elif name.endswith('AlleleReport.txt') or 'hid_to_annotation' in name:
+                analyst_sources.append(file)
+
         if not hid_to_ladder_path:
             raise ValueError('Path does not contain the necessary ladder mapping files ladder')
 
-        # find all HID files
-        hid_files = list(path.rglob('*.hid'))
+        # Record every non-HID source this collection reads, so the cache
+        # fingerprint can invalidate when labels or mappings change.
+        source_files: list[Path] = list(hid_to_ladder_path)
         hid_file_samples = list(
             filter(lambda x: self.categorize_file(x.name) == 'sample', hid_files)
         )
@@ -111,9 +141,23 @@ class NFIRnDStrategy(DatasetStrategy):
                 hid_to_annotation = self._parse_analyst_annotation(
                     path, self.annotation_type, scaling_strategy
                 )
+                source_files.extend(analyst_sources)
             case 'ground_truth':
                 hid_to_annotation = self._parse_ground_truth_annotations(
                     path, hid_file_samples, scaling_strategy
+                )
+                # Mirror the reference files _parse_ground_truth_annotations
+                # reads: one donor CSV per sample prefix.
+                source_files.extend(
+                    sorted(
+                        {
+                            path / 'References' / f'{stem}.csv'
+                            for hid in hid_file_samples
+                            for stem in self._reference_file_stems_for_prefix(
+                                self.get_sample_id(hid.stem)
+                            )
+                        }
+                    )
                 )
             case 'span':
                 if self._span_annotations_path is None:
@@ -123,8 +167,11 @@ class NFIRnDStrategy(DatasetStrategy):
                 hid_to_annotation = self._parse_span_annotation(
                     span_annotations_path, scaling_strategy
                 )
+                source_files.extend(sorted(span_annotations_path.rglob('*.csv')))
             case _:
                 raise ValueError(f'Invalid annotation type: {self.annotation_type}')
+
+        self._annotation_source_files = source_files
 
         # Hid to Ladder mapping
         _, htl_values = self._read_csv_file(hid_to_ladder_path[0])

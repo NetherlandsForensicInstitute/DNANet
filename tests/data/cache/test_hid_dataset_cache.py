@@ -96,8 +96,7 @@ class TestCacheInvalidation:
         cache_dir = ds1._cache_dir  # type: ignore[attr-defined]
         original_complete = (cache_dir / '_COMPLETE').stat().st_mtime
 
-        # Modify a sample file (not a ladder — ladders are excluded from the
-        # fingerprint, so modifying one would leave the cache untouched).
+        # Modify a sample file.
         strategy = NFIRnDStrategy('DTH')
         sample_hids = [
             p for p in data_dir.rglob('*.hid') if strategy.categorize_file(p.name) == 'sample'
@@ -109,6 +108,73 @@ class TestCacheInvalidation:
         ds2 = _make_local()
         # Same key directory (config unchanged) but the cache must have been
         # rebuilt — _COMPLETE was rewritten.
+        assert ds2._cache_dir == cache_dir  # type: ignore[attr-defined]
+        assert (cache_dir / '_COMPLETE').stat().st_mtime > original_complete
+
+    def test_modified_annotation_file_invalidates_fingerprint(self, tmp_path):
+        """Regression test: the fingerprint hashed only the HID files, so
+        editing an annotation source (AlleleReport) silently reused a stale
+        cache — a trap for relabelling experiments."""
+        import shutil
+
+        data_dir = tmp_path / 'data'
+        shutil.copytree(RD_DIR, data_dir)
+        cache_dir_root = tmp_path / 'cache'
+        cache_dir_root.mkdir()
+
+        def _make_local(**kwargs) -> HIDDataset:
+            return HIDDataset(
+                root=data_dir,
+                cache_dir=str(cache_dir_root),
+                scaling_strategy=PowerPlexFusion6CStrategy(),
+                dataset_strategy=NFIRnDStrategy('DTH'),
+                **kwargs,
+            )
+
+        ds1 = _make_local()
+        cache_dir = ds1._cache_dir  # type: ignore[attr-defined]
+        original_complete = (cache_dir / '_COMPLETE').stat().st_mtime
+
+        annotation_files = list(data_dir.rglob('*AlleleReport.txt'))
+        assert annotation_files, 'No AlleleReport annotation files found'
+        target = annotation_files[0]
+        # Append a newline: changes the content hash without breaking parsing.
+        target.write_bytes(target.read_bytes() + b'\n')
+        time.sleep(0.01)
+
+        ds2 = _make_local()
+        assert ds2._cache_dir == cache_dir  # type: ignore[attr-defined]
+        assert (cache_dir / '_COMPLETE').stat().st_mtime > original_complete
+
+    def test_modified_ladder_mapping_invalidates_fingerprint(self, tmp_path):
+        """The best_ladder_paths mapping decides which ladder each sample is
+        rescaled against; editing it must rebuild the cache."""
+        import shutil
+
+        data_dir = tmp_path / 'data'
+        shutil.copytree(RD_DIR, data_dir)
+        cache_dir_root = tmp_path / 'cache'
+        cache_dir_root.mkdir()
+
+        def _make_local(**kwargs) -> HIDDataset:
+            return HIDDataset(
+                root=data_dir,
+                cache_dir=str(cache_dir_root),
+                scaling_strategy=PowerPlexFusion6CStrategy(),
+                dataset_strategy=NFIRnDStrategy('DTH'),
+                **kwargs,
+            )
+
+        ds1 = _make_local()
+        cache_dir = ds1._cache_dir  # type: ignore[attr-defined]
+        original_complete = (cache_dir / '_COMPLETE').stat().st_mtime
+
+        mapping_files = list(data_dir.rglob('*best_ladder_paths*'))
+        assert mapping_files, 'No best_ladder_paths mapping files found'
+        mapping_files[0].write_bytes(mapping_files[0].read_bytes() + b'\n')
+        time.sleep(0.01)
+
+        ds2 = _make_local()
         assert ds2._cache_dir == cache_dir  # type: ignore[attr-defined]
         assert (cache_dir / '_COMPLETE').stat().st_mtime > original_complete
 

@@ -101,6 +101,22 @@ class DatasetStrategy(ABC):
             Path to the ladder file, or ``None`` if not found.
         """
 
+    def annotation_source_files(self) -> list[Path]:
+        """Source files parsed into the collected annotations.
+
+        These are the allele-report, reference-profile and mapping files that
+        ``collect_dataset_files`` reads (in addition to the HID files it
+        yields). HIDDataset hashes them for cache-fingerprint validation, so
+        editing a label file invalidates a stale cache. Strategies that read
+        annotation sources should record them during collection and override
+        this method; the default is empty (annotations come from the yielded
+        HID files themselves).
+
+        Returns:
+            The recorded source files; empty until collection has run.
+        """
+        return []
+
     @abstractmethod
     def get_annotation_classes(self) -> list[str]:
         """Return the list of annotation classes supported by this dataset.
