@@ -529,7 +529,24 @@ class NFIRnDStrategy(DatasetStrategy):
                     '`stratify_noc` is set to True but cannot be combined with `genotype_aware`'
                 )
 
-            _, group_indices = cls._get_mixture_dataset_groups(dataset)
+            group_names, group_indices = cls._get_mixture_dataset_groups(dataset)
+
+            def _group_names_for(groups) -> list[str]:
+                """Map split groups back to mixture dataset names.
+
+                Each element of ``groups`` is one group's list of dataset
+                indices; match it by content against ``group_indices`` (whose
+                positions correspond to ``group_names``) so the random split
+                itself stays untouched.
+                """
+                names = []
+                for group in groups:
+                    group_list = list(group)
+                    for k, candidate in enumerate(group_indices):
+                        if candidate == group_list:
+                            names.append(group_names[k])
+                            break
+                return names
 
             if test_fraction > 0.0:
                 main_groups, test_groups = train_test_split(
@@ -551,7 +568,10 @@ class NFIRnDStrategy(DatasetStrategy):
                 logger.info(
                     f'Fractional 3-way split | {fraction:.0%} train / '
                     f'{1 - fraction - test_fraction:.0%} val / {test_fraction:.0%} test | '
-                    'Genotype aware'
+                    'Genotype aware | '
+                    f'train: {_group_names_for(train_groups)}, '
+                    f'val: {_group_names_for(val_groups)}, '
+                    f'test: {_group_names_for(test_groups)}'
                 )
                 return (
                     Subset(dataset, train_idx),
@@ -569,7 +589,9 @@ class NFIRnDStrategy(DatasetStrategy):
 
             logger.info(
                 f'Fractional split | {fraction:.0%} train (actual {actual_fraction:.1%}) | '
-                'Genotype aware'
+                'Genotype aware | '
+                f'train: {_group_names_for(train_groups)}, '
+                f'val: {_group_names_for(val_groups)}'
             )
 
         else:

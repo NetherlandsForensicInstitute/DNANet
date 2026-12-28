@@ -86,3 +86,32 @@ class TestConfigComposition:
 
         cfg = _compose('task=train', 'model=unet', 'train.learning_rate=0.5')
         assert cfg.train.learning_rate == 0.5
+
+
+class TestSplittingConfigs:
+    """Test that splitting configs forward strategy kwargs consistently."""
+
+    def test_dnanet_rd_default_split_is_genotype_aware(self):
+        """Regression test: conf/data/dnanet_rd.yaml did not define
+        ``genotype_aware``, so ``oc.select`` resolved to ``None``, which
+        overrode the strategy's ``True`` default. The default R&D training
+        split was therefore a plain random split per HID file, putting
+        replicates that share donors on both sides of the split."""
+        cfg = _compose('task=train', 'data=dnanet_rd')
+        assert cfg.splitting.genotype_aware is True
+
+    def test_splitting_configs_forward_the_same_strategy_kwargs(self):
+        """train_val, train_val_test and cross_validate must forward
+        ``stratify_noc`` and ``genotype_aware``; otherwise the three
+        splitting configs behave differently for the same dataset."""
+        for splitting in ('train_val', 'train_val_test', 'cross_validate'):
+            cfg = _compose('task=train', 'data=dnanet_rd', f'splitting={splitting}')
+            assert 'stratify_noc' in cfg.splitting, splitting
+            assert 'genotype_aware' in cfg.splitting, splitting
+
+    def test_group_by_replica_removed(self):
+        """``group_by_replica`` was documented in the data configs but
+        never read anywhere in src/."""
+        for data in ('dnanet_rd', 'provedit', 'peaks_rd'):
+            cfg = _compose('task=train', f'data={data}')
+            assert 'group_by_replica' not in cfg.data, data

@@ -23,4 +23,3 @@ dataset:
 
 # splitting options
 stratify_noc: false
-group_by_replica: false
