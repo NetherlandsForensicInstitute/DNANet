@@ -7,6 +7,7 @@ from unittest.mock import ANY, MagicMock, call, patch
 import pytest
 from torch import nn
 from omegaconf import OmegaConf, DictConfig
+from lightning.pytorch.callbacks import ModelCheckpoint
 
 from dnanet.tasks.train import (
     run,
@@ -96,6 +97,41 @@ class TestBuildCallbacks:
         callbacks = _build_callbacks(cfg)
         assert len(callbacks) == 1
         assert type(callbacks[0]).__name__ == 'ModelCheckpoint'
+
+    def test_checkpoint_filename_follows_monitored_metric(self):
+        """Regression test: the checkpoint filename hard-coded ``val_loss``
+        even when a different metric (e.g. val/f1) was monitored."""
+        cfg = _make_cfg(
+            train={
+                'checkpoint': {
+                    'monitor': 'val/f1',
+                    'save_top_k': 1,
+                    'mode': 'max',
+                },
+            },
+        )
+        callbacks = _build_callbacks(cfg)
+        assert isinstance(callbacks[0], ModelCheckpoint)
+        assert callbacks[0].filename == 'epoch-{epoch:03d}-val_f1-{val/f1:.4f}'
+
+    def test_checkpoint_filename_defaults_unchanged_for_val_loss(self):
+        cfg = _make_cfg(train={'checkpoint': {'monitor': 'val/loss'}})
+        callbacks = _build_callbacks(cfg)
+        assert isinstance(callbacks[0], ModelCheckpoint)
+        assert callbacks[0].filename == 'epoch-{epoch:03d}-val_loss-{val/loss:.4f}'
+
+    def test_checkpoint_filename_config_key_overrides_derivation(self):
+        cfg = _make_cfg(
+            train={
+                'checkpoint': {
+                    'monitor': 'val/f1',
+                    'filename': 'best-{val/f1:.4f}',
+                },
+            },
+        )
+        callbacks = _build_callbacks(cfg)
+        assert isinstance(callbacks[0], ModelCheckpoint)
+        assert callbacks[0].filename == 'best-{val/f1:.4f}'
 
     def test_both_callbacks(self):
         cfg = _make_cfg(
