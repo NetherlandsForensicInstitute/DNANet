@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import lightning as L
+from loguru import logger
 from torch.utils.data import Dataset, DataLoader, ConcatDataset, default_collate
 
 from dnanet.data.splitting import dataset_splitter
