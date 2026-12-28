@@ -9,7 +9,7 @@ Design pattern: **Lazy Loading (Virtual Proxy)**
     (e.g. when scanning a directory), and only pay the I/O cost when you
     actually need the pixel data.
 
-    The ``use_cache`` flag controls whether the loaded data is kept in
+    The ``load_in_memory`` flag controls whether the loaded data is kept in
     memory after the first read (default: yes).
 
 Design pattern: **Null Object** (for annotation)
@@ -43,10 +43,6 @@ if TYPE_CHECKING:
     from dnanet.data.strategies.scaling import ScalingStrategy
 
 
-# Default RFU detection threshold
-_DEFAULT_RFU_THRESHOLD = 40
-
-
 class TrainableElement(abc.ABC):  # noqa: D101
     @property
     @abstractmethod
@@ -70,13 +66,13 @@ class HIDImage(TrainableElement):
 
     Args:
         path: Path to the HID file.
-        panel: Allele/marker panel for this profile.
-        annotations_file: Path to annotation CSV (if available).
+        scaling_strategy: Scaling strategy providing kit and panel metadata.
+        adjusted_panel: Panel adjusted for allele/bin mapping, if any.
         include_size_standard: Include the 6th dye (size standard) in data.
-        annotation: Pre-built annotation (e.g. from cache).
-        use_cache: Cache the loaded data in memory.
+        annotation: Pre-built scanpoint annotation (e.g. from cache).
+        allele_annotation: Pre-built allele-level annotation (e.g. from cache).
+        load_in_memory: Keep the loaded data in memory.
         data_loading_strategy: One of "raw", "analyzed", "superior".
-        rfu_threshold: Minimum RFU for peak detection.
         meta: Additional metadata dictionary.
     """
 
@@ -90,14 +86,12 @@ class HIDImage(TrainableElement):
         allele_annotation: AlleleAnnotation | None = None,
         load_in_memory: bool = True,
         data_loading_strategy: str = 'superior',
-        rfu_threshold: float = _DEFAULT_RFU_THRESHOLD,
         meta: MutableMapping[str, Any] | None = None,
     ) -> None:
         self.path = Path(path)
         self.include_size_standard = include_size_standard
         self.load_in_memory = load_in_memory
         self.data_loading_strategy = data_loading_strategy
-        self.rfu_threshold = rfu_threshold
         self.scaling_strategy = scaling_strategy
 
         self._adjusted_panel = adjusted_panel

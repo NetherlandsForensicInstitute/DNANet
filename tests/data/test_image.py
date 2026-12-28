@@ -24,7 +24,6 @@ class TestHIDImageInit:
         assert img.path.name == 'fake.hid'
         assert img.load_in_memory is True
         assert img.data_loading_strategy == 'superior'
-        assert img.rfu_threshold == 40
         assert img._data is None
 
     def test_meta_defaults_to_empty_dict(self, ppf6c):

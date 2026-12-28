@@ -340,6 +340,11 @@ class NFIRnDStrategy(DatasetStrategy):
         - Ladders start with ``ladder_``
         - Controls contain ``blanco``, ``pocon``, ``controle``, or start with ``A``
         - Samples match the ``\\d[A-F]\\d`` prefix pattern
+
+        Note: the ``A``-prefix control rule is an NFI R&D naming convention
+        (analyst controls carry an ``A`` prefix). It is dataset-specific and
+        fragile for other naming schemes — override this method or use a
+        different dataset strategy for those.
         """
         lower = file_name.lower()
         stem = Path(file_name).stem
