@@ -46,11 +46,21 @@ class SegmentationTransformer(TransformDataCallable[HIDImage]):
     """Transformer used for segmentation tasks.
 
     Target output here is a scanpoint indexed label.
+
+    Args:
+        log_scale: Apply log1p scaling to the input RFU. Defaults to False
+            so the raw-input behaviour of released checkpoints is preserved.
+        max_rfu: Maximum RFU for normalisation; combined with ``log_scale``
+            it maps the input to [0, 1].
     """
+
+    log_scale: bool = False
+    max_rfu: int | None = None
 
     def __call__(self, image: HIDImage) -> Tuple[torch.Tensor | Tuple, torch.Tensor]:
         data = image.data
         x = torch.tensor(data, dtype=torch.float32)
+        x = scale_rfu_torch(x, self.log_scale, self.max_rfu)
 
         # Target: segmentation mask with same shape
         if image.annotation is not None:

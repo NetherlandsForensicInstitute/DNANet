@@ -15,3 +15,5 @@ loss:
 
 data_transform:
   _target_: dnanet.data.transformer.SegmentationTransformer
+  log_scale: false  # log1p-scale input RFU (off = raw input, checkpoint-compatible)
+  max_rfu: null  # normalisation ceiling; with log_scale maps input to [0, 1]
