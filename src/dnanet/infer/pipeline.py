@@ -164,12 +164,18 @@ class InferencePipeline:
             out_channels=out_channels,
         )
 
-        # Load weights with strict=True — architecture must match
+        # The architecture must match the checkpoint: missing weights would
+        # leave randomly initialised layers in the model, so refuse to load
+        # instead of silently producing a partly-random model.
         missing, unexpected = unet.load_state_dict(state_dict, strict=False)
         if unexpected:
             logger.warning('Unexpected keys in checkpoint (ignored): {}', unexpected[:5])
         if missing:
-            logger.warning('Missing keys in checkpoint: {}', missing[:5])
+            raise ValueError(
+                f'Checkpoint weights do not match the inferred architecture '
+                f'(depth={depth}, num_filters={num_filters}, kernel_size={kernel_size}, '
+                f'out_channels={out_channels}): missing keys {missing[:10]}'
+            )
 
         unet.to(self.device)
         unet.eval()

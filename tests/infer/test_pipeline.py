@@ -117,6 +117,22 @@ class TestInferencePipeline:
         pipeline = InferencePipeline(checkpoint=ckpt_path, scaling_strategy=scaling_strategy)
         assert pipeline.model is not None
 
+    def test_load_raises_when_checkpoint_weights_are_missing(self, tmp_path, scaling_strategy):
+        """Regression test: weights were loaded with strict=False while the
+        comment claimed strict=True, so a checkpoint that does not fully
+        match the inferred architecture silently produced a partly-random
+        model. A missing weight must raise instead."""
+        ckpt_path = self._make_checkpoint(tmp_path, depth=2, num_filters=8, kernel_size=(3, 5))
+
+        # Drop a weight that architecture inference does not read, so the
+        # inferred architecture still loads but the state dict is incomplete.
+        state = torch.load(ckpt_path, map_location='cpu', weights_only=True)
+        del state['state_dict']['head.bias']
+        torch.save(state, ckpt_path)
+
+        with pytest.raises(ValueError, match='head.bias'):
+            InferencePipeline(checkpoint=ckpt_path, scaling_strategy=scaling_strategy)
+
     def test_model_type_property(self, mock_pipeline):
         """Model type property returns correct value."""
         mock_pipeline._model_type = 'segmentation'
