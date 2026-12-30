@@ -25,7 +25,7 @@ Hydra allows overriding any config parameter from the command line:
 
 ```bash
 # Limit dataset size for quick testing
-dnanet task=train data=dnanet_rd model=unet train=segmentation data.limit=20
+dnanet task=train data=dnanet_rd model=unet train=segmentation data.dataset.limit=20
 
 # Change hyperparameters
 dnanet task=train data=dnanet_rd model=unet train=segmentation \
@@ -46,8 +46,8 @@ dnanet task=train data=provedit model=unet train=segmentation
 ```bash
 dnanet task=evaluate \
     data=dnanet_rd model=unet \
-    checkpoint=outputs/2024-01-01_12-00-00/checkpoints/best-epoch=10-val_loss=0.1234.ckpt \
-    evaluation=segmentation
+    checkpoint=outputs/2024-01-01_12-00-00/checkpoints/epoch-010-val_loss-0.1234.ckpt \
+    evaluate=segmentation
 ```
 
 ## 4. Cross-Validation
@@ -78,7 +78,7 @@ with initialize(config_path='../conf'):
             'data=dnanet_rd',
             'model=unet',
             'train=segmentation',
-            'data.limit=50',
+            'data.dataset.limit=50',
         ],
     )
 

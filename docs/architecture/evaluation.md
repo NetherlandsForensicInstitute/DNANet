@@ -80,7 +80,7 @@ Harmonic mean of allele precision and recall.
 ## Configuration
 
 ```yaml
-# conf/evaluation/segmentation.yaml
+# conf/evaluate/segmentation.yaml
 metrics:
   - pixel_precision
   - pixel_recall
@@ -116,13 +116,13 @@ the fluorescence signal, ground-truth annotations, and model predictions.
 dnanet task=evaluate \
     data=dnanet_rd model=unet \
     checkpoint=outputs/.../checkpoints/best.ckpt \
-    evaluation=segmentation
+    evaluate=segmentation
 
 # Save predictions for later analysis
 dnanet task=evaluate \
     data=dnanet_rd model=unet \
     checkpoint=best.ckpt \
-    evaluation.save_predictions=true
+    evaluate.save_predictions=true
 ```
 
 ## Programmatic API

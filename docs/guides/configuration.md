@@ -164,7 +164,7 @@ scheduler:
   gamma: 0.8
 ```
 
-### Evaluation (`conf/evaluation/`)
+### Evaluation (`conf/evaluate/`)
 
 ```yaml
 metrics:
