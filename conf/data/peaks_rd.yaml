@@ -12,6 +12,8 @@ shuffle_train: false # PeakDataset does not support shuffling
 scaling_strategy: ${data.hid.dataset.scaling_strategy}
 dataset_strategy: ${data.hid.dataset.dataset_strategy}
 stratify_noc: ${oc.select:data.hid.stratify_noc,false}
+# `???` keeps the key unset when the wrapped data config does not define it
+genotype_aware: ${oc.select:data.hid.genotype_aware,???}
 
 # The PeakWindowDataset wraps a HIDDataset to extract peaks from each HIDImage
 dataset:

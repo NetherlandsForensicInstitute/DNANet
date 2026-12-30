@@ -21,6 +21,7 @@ from sklearn.model_selection import KFold, train_test_split
 import dnanet
 from dnanet.data.splitting import dataset_splitter
 from dnanet.tasks.evaluate import resolve_splitting_args
+from dnanet.data.peak_dataset import PeakWindowDataset
 from dnanet.data.strategies.datasets import NFIRnDStrategy, ProvedItStrategy
 
 
@@ -214,6 +215,16 @@ class TestInRepoDataConfigs:
         for parts in folds:
             assert sum(len(_mixtures(part)) for part in parts) == 6
 
+    def test_peaks_rd_never_shares_donors(self, splitting):
+        cfg = _compose('data=peaks_rd', 'model=peak_classifier', f'splitting={splitting}')
+        strategy = NFIRnDStrategy('DTH')
+        dataset = PeakWindowDataset(strategy, images=_Dataset(RD_PATHS, strategy).images)
+        folds = _run(cfg, splitting, dataset)
+
+        _assert_partition(splitting, folds, RD_PATHS)
+        for parts in folds:
+            assert sum(len(_mixtures(part)) for part in parts) == 6
+
     def test_provedit_splits_as_before_the_options_were_forwarded(self, splitting):
         """Existing ProvedIt checkpoints rely on these splits when they are evaluated.
 
@@ -240,6 +251,35 @@ class TestInRepoDataConfigs:
         if splitting != 'cross_validate':
             expected = [tuple(expected)]
         assert folds == [[[PROVEDIT_PATHS[i] for i in idx] for idx in parts] for parts in expected]
+
+    @pytest.mark.parametrize(
+        'other',
+        [
+            (PROVEDIT_PATHS, ProvedItStrategy),
+            (PROVEDIT_PATHS, PercentSplitStrategy),
+            (PROVEDIT_PATHS, StrictPercentSplitStrategy),
+        ],
+        ids=['provedit', 'external', 'external-strict'],
+    )
+    def test_concat_never_shares_rd_donors(self, splitting, other):
+        cfg = _compose('data=concat', f'splitting={splitting}')
+        paths, strategy = other
+        dataset = ConcatDataset(
+            [_Dataset(paths, strategy()), _Dataset(RD_PATHS, NFIRnDStrategy('DTH'))]
+        )
+        folds = _run(cfg, splitting, dataset)
+
+        _assert_partition(splitting, folds, paths + RD_PATHS)
+        for parts in folds:
+            assert sum(len(_mixtures(part)) for part in parts) == 6
+        # The other dataset is still split by percentage on its own.
+        sizes = {
+            'train_val': [48, 12],
+            'train_val_test': [36, 12, 12],
+            'cross_validate': [50, 10],
+        }[splitting]
+        for parts in folds:
+            assert [sum(p in PROVEDIT_PATHS for p in part) for part in parts] == sizes
 
 
 @pytest.mark.parametrize('data', ['dnanet_rd', 'provedit', 'concat'])
@@ -284,9 +324,18 @@ class TestExternalDataConfig:
         unset = {'stratify_noc': None, 'genotype_aware': None}
         assert received == (unset if splitting == 'train_val' else {})
 
-    def test_genotype_aware_default_of_a_strategy(self, external_conf, splitting):
-        """Without the key, train_val is a percent split and the others use the default."""
-        cfg = _compose('data=external', f'splitting={splitting}', searchpath=external_conf)
+    @pytest.mark.parametrize('data', ['external', 'peaks_rd', 'concat'])
+    def test_genotype_aware_default_of_a_strategy(self, external_conf, splitting, data):
+        """Without the key, train_val is a percent split and the others use the default.
+
+        Holds as well when the config is wrapped by ``peaks_rd`` or ``concat``.
+        """
+        wrap = {
+            'external': [],
+            'peaks_rd': ['data@data.hid=external', 'model=peak_classifier'],
+            'concat': ['data@data.dataset_1=external', 'data@data.dataset_2=external'],
+        }[data]
+        cfg = _compose(f'data={data}', *wrap, f'splitting={splitting}', searchpath=external_conf)
         folds = _run(cfg, splitting, _Dataset(RD_PATHS, NFIRnDStrategy('DTH')))
 
         if splitting == 'train_val':
