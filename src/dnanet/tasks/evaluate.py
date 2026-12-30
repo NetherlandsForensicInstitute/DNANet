@@ -27,7 +27,7 @@ from torch.utils.data import ConcatDataset
 from hydra.core.hydra_config import HydraConfig
 
 from dnanet.tasks.train import _build_logger
-from dnanet.data.splitting import STRATEGY_DEFAULT, STRATEGY_OPTIONS
+from dnanet.data.splitting import STRATEGY_DEFAULT, STRATEGY_OPTIONS, flatten_test_set
 
 
 if TYPE_CHECKING:
@@ -165,6 +165,38 @@ def resolve_splitting_args(cfg: DictConfig, checkpoint_cfg: DictConfig) -> dict:
     raise ValueError('Found unexpected splitting arguments.')
 
 
+def _with_test_set(splitting_args: dict, cfg: DictConfig, checkpoint_cfg: DictConfig) -> dict:
+    """Complete the splitting arguments with the applicable explicit test set.
+
+    The splitting and the data config can come from different places: either one
+    can be given for the evaluation while the other is the checkpoint's.
+
+    - A ``test_set`` in a given data config applies, whatever the splitting.
+    - When only the splitting is given, the test set of the checkpoint is kept.
+      Otherwise files the model was trained on could end up in the test split.
+    - When both are given without a test set, the data may be unrelated to the
+      training data, so the checkpoint's test set is dropped with a warning.
+    """
+    trained_with = flatten_test_set(OmegaConf.select(checkpoint_cfg, 'splitting.test_set'))
+    configured = flatten_test_set(OmegaConf.select(cfg, 'data.test_set'))
+    if not splitting_args:
+        if configured:
+            logger.warning('data.test_set is not used, as the entire dataset is evaluated')
+        return splitting_args
+    if not configured and not cfg.get('data'):
+        configured = trained_with
+    if not configured:
+        if trained_with and not flatten_test_set(splitting_args.get('test_set')):
+            logger.warning(
+                'The model was trained with test_set {}, which this evaluation does not use. On the '
+                'same data, the test split can contain training files; set data.test_set to avoid it.',
+                trained_with,
+            )
+        return splitting_args
+    logger.info('Evaluating on the explicit test_set: {}', configured)
+    return {**splitting_args, 'test_set': configured}
+
+
 def run(
     cfg: DictConfig,
     dataset: Dataset | None = None,
@@ -247,6 +279,7 @@ def run(
 
     # Splitting arguments
     splitting_args = resolve_splitting_args(cfg, checkpoint_cfg)
+    splitting_args = _with_test_set(splitting_args, cfg, checkpoint_cfg)
 
     # load datamodule with the same seed and split from the checkpoint config
     datamodule = instantiate(

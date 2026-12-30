@@ -36,3 +36,6 @@ stratify_noc: false
 # Keep replicates of the same mixture (shared donors) on the same side of the
 # split. The splitting configs forward this key to NFIRnDStrategy._split.
 genotype_aware: true
+# Files or folders (names or paths below `root`) to hold out as the test set. The other samples are
+# split by val_fraction; test_fraction is ignored. null = no explicit test set.
+test_set: null

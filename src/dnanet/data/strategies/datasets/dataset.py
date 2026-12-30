@@ -72,6 +72,16 @@ class DatasetStrategy(ABC):
         """
 
     @classmethod
+    def get_leakage_group(cls, file_name: str) -> str | None:
+        """Identify the samples that should not be divided over train and test.
+
+        Used to warn when an explicit ``test_set`` separates related samples.
+        The default groups replicates by sample ID; override it when samples
+        with different IDs are related as well, e.g. through shared donors.
+        """
+        return cls.get_sample_id(file_name)
+
+    @classmethod
     @abstractmethod
     def parse_annotations(
         cls, annotation_source: PathLike, scaling_strategy: ScalingStrategy

@@ -31,3 +31,6 @@ dataset:
 # Not set (`???`): `train_val` then splits at random, the other splitting configs
 # use the default of ProvedItStrategy, which balances the number of contributors.
 stratify_noc: ???
+# Files or folders (names or paths below `root`) to hold out as the test set. The other samples are
+# split by val_fraction; test_fraction is ignored. null = no explicit test set.
+test_set: null

@@ -414,6 +414,11 @@ class NFIRnDStrategy(DatasetStrategy):
         raise ValueError(f'Cannot extract sample ID from R&D filename: {file_name}')
 
     @classmethod
+    def get_leakage_group(cls, file_name: str) -> str:
+        """Group by mixture dataset, as all its mixtures share the same donors."""
+        return f'Mixture dataset {cls.get_sample_id(file_name)[0]}'
+
+    @classmethod
     def find_annotation_file(cls, sample_path: Path, annotation_dir: Path) -> Path | None:
         """Find the TXT annotation file that contains this sample.
 
