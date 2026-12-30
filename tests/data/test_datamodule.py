@@ -170,3 +170,11 @@ class TestDNANetDataModule:
         )
         with pytest.raises(ValueError, match='Found multiple collate functions for ConcatDataset'):
             dm.setup('fit')
+
+    def test_setup_unsupported_stage_does_not_raise(self) -> None:
+        """Regression test: setup() referenced ``logger`` without importing it,
+        so any unsupported stage (e.g. trainer.validate) raised NameError
+        instead of logging a warning."""
+        dm = DNANetDataModule(SplitPreservingDataset([]), batch_size=1)
+        dm.setup('validate')
+        dm.setup('predict')
