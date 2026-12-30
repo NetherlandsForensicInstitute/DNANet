@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import inspect
 from typing import TYPE_CHECKING, Any, cast
 
+from loguru import logger
 from torch.utils.data import Subset, Dataset, ConcatDataset
 
 from dnanet.data.dataset import TransformableDataset
@@ -17,6 +19,33 @@ FractionalSplitResult = tuple[Dataset, Dataset | None, Dataset | None]
 KFoldSplitResult = tuple[list[tuple[Dataset, Dataset]], Dataset | None]
 
 
+# Value a splitting config uses for "the data config does not set this option".
+# ``None`` cannot serve that purpose: it is a real (falsy) value in the configs
+# saved with existing checkpoints, whose splits must stay reproducible.
+STRATEGY_DEFAULT = 'strategy_default'
+
+# Options that are only meaningful to strategies that know about them.
+STRATEGY_OPTIONS = ('stratify_noc', 'genotype_aware')
+
+
+def _supported_by(strategy: DatasetStrategy, split_kwargs: dict[str, Any]) -> dict[str, Any]:
+    """Drop the strategy options that the strategy's ``_split`` does not accept.
+
+    The splitting configs offer the same options to every strategy, including
+    each part of a ConcatDataset. A strategy without such an option keeps
+    splitting the way it always does.
+    """
+    parameters = inspect.signature(getattr(strategy, '_split', strategy.split)).parameters
+    if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters.values()):
+        return split_kwargs
+
+    unsupported = [k for k in STRATEGY_OPTIONS if k in split_kwargs and k not in parameters]
+    for option in unsupported:
+        if split_kwargs[option]:
+            logger.warning(f'{type(strategy).__name__} does not support `{option}`, ignoring it')
+    return {k: v for k, v in split_kwargs.items() if k not in unsupported}
+
+
 def dataset_splitter(dataset: AnyDataset, **split_kwargs: Any) -> FractionalSplitResult:
     """Dispatch splitting to the right helper based on kwargs.
 
@@ -26,7 +55,10 @@ def dataset_splitter(dataset: AnyDataset, **split_kwargs: Any) -> FractionalSpli
         Returns (folds, test) where folds is a list of (train, val) pairs.
     No kwargs:
         Returns (dataset, None, None).
+
+    Options equal to ``STRATEGY_DEFAULT`` are not passed to the strategy.
     """
+    split_kwargs = {k: v for k, v in split_kwargs.items() if v != STRATEGY_DEFAULT}
     val_fraction = split_kwargs.get('val_fraction')
     k_folds = split_kwargs.get('k_folds')
 
@@ -74,6 +106,7 @@ def _apply_single_dataset_splitting(
     train_fraction = 1.0 - val_fraction - test_fraction
 
     strategy: DatasetStrategy = dataset.dataset_strategy  # type: ignore[union-attr]
+    split_kwargs = _supported_by(strategy, split_kwargs)
 
     val_data: Subset | None = None
     test_data: Subset | None = None
@@ -124,6 +157,7 @@ def _apply_single_dataset_kfold_splitting(
     test_fraction: float | None = split_parameters.pop('test_fraction', None)
 
     strategy: DatasetStrategy = dataset.dataset_strategy  # type: ignore[union-attr]
+    split_parameters = _supported_by(strategy, split_parameters)
 
     if test_fraction:
         # Split off test set first, then k-fold the remainder

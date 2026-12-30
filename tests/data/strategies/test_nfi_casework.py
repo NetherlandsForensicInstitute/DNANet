@@ -10,6 +10,7 @@ import pytest
 
 from dnanet.core import LabelCategory
 from dnanet.core.annotation import ScanpointAnnotation
+from dnanet.data.cache.fingerprint import source_stamps
 from dnanet.data.strategies.datasets.nfi_casework import NFICaseStrategy
 from dnanet.data.strategies.scaling.powerplex_fusion_6c import PowerPlexFusion6CStrategy
 
@@ -490,11 +491,22 @@ class TestCollectDatasetFilesCached:
         ).hexdigest()
         fake_data = [('injected', None, None)]
         with (cache_dir / f'collect-{cache_key}').open('wb') as f:
-            pickle.dump(fake_data, f)
+            sources = source_stamps(strategy.annotation_source_files(mock_root), root=mock_root)
+            pickle.dump({'sources': sources, 'results': fake_data}, f)
 
         with patch.object(NFICaseStrategy, '_CACHE_DIR', cache_dir):
             results = list(strategy.collect_dataset_files(mock_root, scaling))
         assert results == fake_data
+
+    def test_cache_without_recorded_sources_is_ignored(self, mock_root, scaling, tmp_path):
+        """Older versions stored a bare list, which cannot be validated."""
+        cache_dir = tmp_path / 'cache'
+        with patch.object(NFICaseStrategy, '_CACHE_DIR', cache_dir):
+            expected = list(NFICaseStrategy('ATLT').collect_dataset_files(mock_root, scaling))
+            (cache_file,) = cache_dir.glob('collect-*')
+            cache_file.write_bytes(pickle.dumps([('outdated', None, None)]))
+            results = list(NFICaseStrategy('ATLT').collect_dataset_files(mock_root, scaling))
+        assert results == expected
 
     def test_robot_selection_changes_cache_key(self, mock_root, scaling, tmp_path):
         cache_dir = tmp_path / 'cache'

@@ -22,8 +22,9 @@ def _marker(name: str, dye: int, alleles: list[str]) -> Marker:
 
 
 class FakeAlleleCaller:
-    def __init__(self, markers):
+    def __init__(self, markers, exclude_non_autosomal: bool = False):
         self.markers = markers
+        self.exclude_non_autosomal = exclude_non_autosomal
         self.calls = []
 
     def call_alleles(self, prediction_image, signal_image, scaler, panel):
@@ -136,6 +137,73 @@ def test_allele_metrics_callback_logs_validation_metrics():
     assert module.logged['val/allele_precision'] == pytest.approx(0.5)
     assert module.logged['val/allele_recall'] == pytest.approx(0.5)
     assert module.logged['val/allele_f1'] == pytest.approx(0.5)
+
+
+def _batch_with_markers(markers: list[Marker]):
+    signal = np.zeros((1, 8, 1), dtype=np.float32)
+    return (
+        torch.zeros((1, 1, 8, 1), dtype=torch.float32),
+        torch.zeros((1, 1, 8), dtype=torch.long),
+        [
+            {
+                'allele_annotation': AlleleAnnotation(markers),
+                'panel': Panel(markers=markers),
+                'path': 'sample.hid',
+                'scaler': np.arange(8),
+                'signal_image': signal,
+            }
+        ],
+    )
+
+
+def test_allele_metrics_exclude_non_autosomal_filters_ground_truth():
+    """Regression test: the caller drops AMEL from predictions when
+    ``exclude_non_autosomal`` is set (conf/evaluate/*.yaml), but the ground
+    truth kept its AMEL rows, so recall was biased down by a constant amount.
+    """
+    autosomal = _marker('D5S818', 0, ['13', '15'])
+    amel = _marker('AMEL', 0, ['X', 'Y'])
+    pred = _marker('D5S818', 0, ['13', '15'])  # every autosomal GT allele called
+    callback = AlleleMetricsCallback(
+        allele_caller=FakeAlleleCaller([pred], exclude_non_autosomal=True)
+    )
+    module = FakeModule()
+
+    callback.on_test_epoch_start(None, module)
+    callback.on_test_batch_end(
+        None,
+        module,
+        outputs={'preds': torch.zeros((1, 1, 8, 1), dtype=torch.float32)},
+        batch=_batch_with_markers([autosomal, amel]),
+        batch_idx=0,
+    )
+    callback.on_test_epoch_end(None, module)
+
+    assert module.logged['test/allele_recall'] == pytest.approx(1.0)
+
+
+def test_allele_metrics_keep_ground_truth_when_not_excluding():
+    """Without ``exclude_non_autosomal``, AMEL ground truth still counts."""
+    autosomal = _marker('D5S818', 0, ['13', '15'])
+    amel = _marker('AMEL', 0, ['X', 'Y'])
+    pred = _marker('D5S818', 0, ['13', '15'])
+    callback = AlleleMetricsCallback(
+        allele_caller=FakeAlleleCaller([pred], exclude_non_autosomal=False)
+    )
+    module = FakeModule()
+
+    callback.on_test_epoch_start(None, module)
+    callback.on_test_batch_end(
+        None,
+        module,
+        outputs={'preds': torch.zeros((1, 1, 8, 1), dtype=torch.float32)},
+        batch=_batch_with_markers([autosomal, amel]),
+        batch_idx=0,
+    )
+    callback.on_test_epoch_end(None, module)
+
+    # AMEL ground truth is never predicted -> recall is below 1
+    assert module.logged['test/allele_recall'] < 1.0
 
 
 def test_allele_metrics_callback_accepts_peaknet_metadata_batch():

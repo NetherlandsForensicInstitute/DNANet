@@ -42,6 +42,7 @@ from dnanet.data.cache import (
     compute_key,
     is_complete,
     cache_key_dir,
+    compute_fingerprint,
     validate_fingerprint,
 )
 from dnanet.data.image import HIDImage
@@ -261,6 +262,19 @@ class HIDDataset(Dataset, TransformableDataset):
 
     # -- Cache resolution -------------------------------------------------- #
 
+    def _fingerprint_source_paths(self, file_entries: list) -> list[Path]:
+        """Every file the cache build depended on.
+
+        That is the HID files, their ladder files (which drive size-standard
+        rescaling) and the annotation/reference/mapping files the dataset
+        strategy parsed into the labels. Hashing all of them means edited
+        label sources invalidate a stale cache instead of being reused.
+        """
+        paths = [e[0] for e in file_entries]
+        paths.extend(e[2] for e in file_entries if e[2] is not None)
+        paths.extend(self._dataset_strategy.annotation_source_files(self.root))
+        return list(dict.fromkeys(paths))  # samples share ladders
+
     def _resolve_cache(self, config_payload: dict[str, Any]) -> None:
         """Ensure the cache for our key exists and matches current sources.
 
@@ -278,7 +292,7 @@ class HIDDataset(Dataset, TransformableDataset):
         )
 
         if is_complete(self._cache_dir) and self._use_cache:
-            source_paths = [e[0] for e in file_entries]
+            source_paths = self._fingerprint_source_paths(file_entries)
             if self._cache_validate and validate_fingerprint(
                 self._cache_dir, config_payload, source_paths, root=self.root
             ):
@@ -304,8 +318,9 @@ class HIDDataset(Dataset, TransformableDataset):
         config_payload: dict[str, Any],
         root: PathLike | None = None,
     ) -> None:
-        source_paths = [e[0] for e in file_entries]
-        with MemmapCacheWriter(self._cache_dir) as writer:
+        source_paths = self._fingerprint_source_paths(file_entries)
+        fingerprint = compute_fingerprint(config_payload, source_paths, root=root)
+        with MemmapCacheWriter(self._cache_dir, fingerprint) as writer:
             resume = writer.resume_paths()
             if resume:
                 remaining = [e for e in file_entries if str(e[0]) not in resume]

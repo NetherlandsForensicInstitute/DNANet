@@ -66,13 +66,22 @@ def _build_callbacks(cfg: DictConfig) -> list[L.Callback]:
     # Model checkpointing
     ckpt_cfg = train_cfg.get('checkpoint')
     if ckpt_cfg:
+        monitor = ckpt_cfg.monitor
+        # Derive the filename from the monitored metric so checkpoint names
+        # stay truthful when selection moves off val/loss (e.g. val/f1).
+        # The placeholder keeps the raw metric name (Lightning interpolates
+        # ``{val/f1:.4f}``); the literal label sanitises the slash for the
+        # file name. An explicit ``train.checkpoint.filename`` wins.
+        filename = ckpt_cfg.get('filename') or (
+            f'epoch-{{epoch:03d}}-{monitor.replace("/", "_")}-{{{monitor}:.4f}}'
+        )
         callbacks.append(
             ModelCheckpoint(
-                monitor=ckpt_cfg.monitor,
+                monitor=monitor,
                 save_top_k=ckpt_cfg.get('save_top_k', 1),
                 mode=ckpt_cfg.get('mode', 'min'),
                 dirpath=f'{cfg.output_dir}/checkpoints',
-                filename='epoch-{epoch:03d}-val_loss-{val/loss:.4f}',
+                filename=filename,
                 auto_insert_metric_name=False,
             )
         )

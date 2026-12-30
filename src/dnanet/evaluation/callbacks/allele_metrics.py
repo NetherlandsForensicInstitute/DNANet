@@ -161,6 +161,12 @@ class AlleleMetricsCallback(Callback):
                 panel=panel,
             )
             ground_truth_markers = allele_annotation.data
+            # Keep the ground truth consistent with the caller: if non-autosomal
+            # markers (e.g. AMEL) are dropped from predictions, they must also
+            # be dropped from the ground truth, otherwise recall is biased down
+            # by a constant amount (DTH/DTL AlleleReports contain AMEL rows).
+            if getattr(self.allele_caller, 'exclude_non_autosomal', False):
+                ground_truth_markers = [m for m in ground_truth_markers if m.is_autosomal]
 
             self.precision.update([ground_truth_markers], [pred_markers])
             self.recall.update([ground_truth_markers], [pred_markers])

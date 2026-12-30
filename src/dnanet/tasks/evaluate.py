@@ -25,6 +25,7 @@ from hydra.utils import get_class, instantiate
 from torch.utils.data import ConcatDataset
 
 from dnanet.tasks.train import _build_logger
+from dnanet.data.splitting import STRATEGY_DEFAULT, STRATEGY_OPTIONS
 
 
 if TYPE_CHECKING:
@@ -68,6 +69,46 @@ def _build_callbacks(cfg: DictConfig) -> list[L.Callback]:
     return [instantiate(callback_cfg, _convert_='partial') for callback_cfg in callback_specs]
 
 
+def resolve_splitting_args(cfg: DictConfig, checkpoint_cfg: DictConfig) -> dict:
+    """Resolve splitting arguments for evaluation.
+
+    Precedence:
+    1. ``cfg.splitting`` — an explicit empty mapping means "evaluate on the
+       entire dataset" (e.g. a separate test set or negative controls).
+    2. ``checkpoint_cfg.splitting`` — the splitting used during training.
+
+    With a splitting override but no data config there is nothing to read the
+    strategy options from, so options that the checkpoint was explicitly
+    trained with are kept. Otherwise files the model was trained on could end
+    up in the test split.
+
+    Returns:
+        A plain dict of splitting keyword arguments (possibly empty).
+
+    Raises:
+        ValueError: If neither config provides splitting arguments.
+    """
+    splitting = cfg.get('splitting')
+    if splitting is not None and splitting == {}:
+        logger.info('Found empty splitting arguments, using entire dataset for evaluation.')
+        return {}
+    if splitting:
+        logger.info('Loading splitting arguments from provided config: {}.', splitting)
+        splitting_args = dict(splitting)
+        if not cfg.get('data'):
+            trained_with = checkpoint_cfg.get('splitting') or {}
+            for option in STRATEGY_OPTIONS:
+                is_unset = splitting_args.get(option, False) in (None, STRATEGY_DEFAULT)
+                if is_unset and trained_with.get(option) is not None:
+                    splitting_args[option] = trained_with[option]
+        return splitting_args
+    checkpoint_splitting = checkpoint_cfg.get('splitting')
+    if checkpoint_splitting:
+        logger.info('Loading splitting arguments from checkpoint config: {}.', checkpoint_splitting)
+        return dict(checkpoint_splitting)
+    raise ValueError('Found unexpected splitting arguments.')
+
+
 def run(
     cfg: DictConfig,
     dataset: Dataset | None = None,
@@ -107,6 +148,8 @@ def run(
 
     # Load the original training config from checkpoint
     checkpoint_cfg = OmegaConf.load(checkpoint_config_path)
+    if not isinstance(checkpoint_cfg, DictConfig):
+        raise ValueError(f'Checkpoint config must be a YAML mapping: {checkpoint_config_path}')
     logger.info('Loaded checkpoint config from {}', checkpoint_config_path)
 
     # -- Build model and loss from checkpoint config -----------------------
@@ -150,14 +193,7 @@ def run(
             dataset._transform = instantiate(cfg.model.data_transform_active)
 
     # Splitting arguments
-    if splitting_args := cfg.get('splitting') == {}:
-        logger.info('Found empty splitting arguments, using entire dataset for evaluation.')
-    elif splitting_args := cfg.get('splitting'):
-        logger.info('Loading splitting arguments from provided config: {}.', splitting_args)
-    elif splitting_args := checkpoint_cfg.get('splitting'):
-        logger.info('Loading splitting arguments from checkpoint config: {}.', splitting_args)
-    else:
-        raise ValueError(f'Found unexpected splitting arguments.')
+    splitting_args = resolve_splitting_args(cfg, checkpoint_cfg)
 
     # load datamodule with the same seed and split from the checkpoint config
     datamodule = instantiate(
@@ -198,8 +234,8 @@ def run(
     if cfg.evaluate.get('save_predictions', False):
         # TODO do not do a second loop of predictions to save them to disk
         pred_arrays = trainer.predict(
-            model, dataloaders=datamodule.train_dataloader(), return_predictions=True
-        )  # FIXME: use datamodule test dataloader
+            model, dataloaders=datamodule.test_dataloader(), return_predictions=True
+        )
         pred_dir = Path(cfg.output_dir) / cfg.evaluate.get('predictions_dir', 'predictions')
         pred_dir.mkdir(parents=True, exist_ok=True)
         for i, pred in enumerate(pred_arrays):

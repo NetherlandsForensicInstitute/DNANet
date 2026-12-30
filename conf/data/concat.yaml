@@ -6,6 +6,10 @@ defaults:
   - /data@dataset_1: provedit
   - /data@dataset_2: dnanet_rd
 
+# Both datasets receive the same splitting options; strategies that cannot split
+# genotype-aware ignore this. `???` keeps the key unset when neither defines it.
+genotype_aware: ${oc.select:data.dataset_1.genotype_aware,${oc.select:data.dataset_2.genotype_aware,???}}
+
 dataset:
   _target_: torch.utils.data.ConcatDataset
   datasets:

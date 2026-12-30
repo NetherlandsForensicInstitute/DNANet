@@ -38,6 +38,7 @@ class ProvedItStrategy(DatasetStrategy):
 
     # Constant suffix pattern for HID files
     _HID_SUFFIX = '*.hid'
+    _ANNOTATION_PATTERN = '*Known Genotypes*'
     # ProvedIt ladder pattern
     _LADDER_PATTERN = re.compile(r'Ladder', re.IGNORECASE)
     # Following pattern layed out in https://lftdi.camden.rutgers.edu/wp-content/uploads/2019/12/PROVEDIt-Database-Naming-Convention-Laboratory-Methodsv1.pdf
@@ -45,6 +46,10 @@ class ProvedItStrategy(DatasetStrategy):
 
     def cache_signature(self) -> dict:
         return {'class': self.__class__.__name__}
+
+    def annotation_source_files(self, root_path: PathLike) -> list[Path]:
+        """The Excel file(s) with the known genotypes."""
+        return sorted(Path(root_path).glob(self._ANNOTATION_PATTERN))
 
     @classmethod
     def collect_dataset_files(
@@ -159,7 +164,7 @@ class ProvedItStrategy(DatasetStrategy):
 
         ProvedIt uses a single XLSX file for all genotype data.
         """
-        annotations_file = list(path.glob('*Known Genotypes*'))
+        annotations_file = list(path.glob(cls._ANNOTATION_PATTERN))
         match len(annotations_file):
             case 0:
                 raise FileNotFoundError('No annotations file found for ProvedIt dataset')
