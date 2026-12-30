@@ -12,6 +12,7 @@ The cache for a given key lives under:
         shapes.json        # row counts, per-array shapes and dtypes
         fingerprint.json   # hash of source files + config; checked on load
         manifest.jsonl     # append-only writer log (removed at finalize)
+        build_fingerprint.json  # sources the build started from (removed at finalize)
         _COMPLETE          # sentinel, only touched after a successful finalize
 
 At runtime ``HIDDataset.__init__`` reads only ``index.parquet`` + ``shapes.json``

@@ -2,7 +2,8 @@
 
 Usage::
 
-    with MemmapCacheWriter(cache_dir) as writer:
+    fingerprint = compute_fingerprint(config_payload, source_paths)
+    with MemmapCacheWriter(cache_dir, fingerprint) as writer:
         already_done = writer.resume_paths()
         for image in stream_of_hid_images():
             if str(image.path) in already_done:
@@ -15,7 +16,9 @@ Write path:
        writes one JSON line to ``manifest.jsonl``. The manifest line is written
        only after the binary appends flush, so a crash leaves three ``.bin``
        files and a manifest with matched lengths — or at worst a trailing
-       partial ``.bin`` write, which we truncate on resume.
+       partial ``.bin`` write, which we truncate on resume. Without a usable
+       unfinished build of the same sources, the writer starts from an empty
+       directory.
     2. ``finalize`` reads ``manifest.jsonl`` to produce ``index.parquet``,
        writes ``shapes.json`` and ``fingerprint.json``, deletes the manifest,
        and touches ``_COMPLETE``.
@@ -41,10 +44,12 @@ from dnanet.data.cache.layout import (
     INDEX_PARQUET,
     ANNOTATION_BIN,
     MANIFEST_JSONL,
+    FINGERPRINT_JSON,
+    BUILD_FINGERPRINT_JSON,
     mark_complete,
     clear_complete,
 )
-from dnanet.data.cache.fingerprint import write_fingerprint, compute_fingerprint
+from dnanet.data.cache.fingerprint import read_fingerprint, write_fingerprint, compute_fingerprint
 
 
 if TYPE_CHECKING:
@@ -58,6 +63,21 @@ _ANN_DTYPE = np.int8
 _SCALER_DTYPE = np.float32
 
 
+# The manifest goes first: it is what makes a leftover build look resumable.
+_CACHE_FILES = (
+    MANIFEST_JSONL,
+    BUILD_FINGERPRINT_JSON,
+    FINGERPRINT_JSON,
+    INDEX_PARQUET,
+    SHAPES_JSON,
+    PANELS_JSON,
+    ALLELES_JSON,
+    DATA_BIN,
+    ANNOTATION_BIN,
+    SCALER_BIN,
+)
+
+
 class _ShapeMismatchError(RuntimeError):
     pass
 
@@ -65,7 +85,16 @@ class _ShapeMismatchError(RuntimeError):
 class MemmapCacheWriter:
     """Stream ``HIDImage`` rows into append-only binary files + a JSONL manifest."""
 
-    def __init__(self, cache_dir: Path) -> None:
+    def __init__(self, cache_dir: Path, fingerprint: dict[str, Any] | None = None) -> None:
+        """Open ``cache_dir`` for writing, resuming an unfinished build if possible.
+
+        Args:
+            cache_dir: Directory of this cache.
+            fingerprint: Result of ``compute_fingerprint`` for the sources being
+                cached. It is recorded when the build starts, and an unfinished
+                build is only resumed when it recorded the same fingerprint.
+        """
+        self._fingerprint = fingerprint
         self._dir = Path(cache_dir)
         self._dir.mkdir(parents=True, exist_ok=True)
 
@@ -84,20 +113,46 @@ class MemmapCacheWriter:
         self._row_count = 0
         self._resume_paths: set[str] = set()
 
-        self._recover_from_manifest()
+        if not self._recover_from_manifest():
+            self._start_clean()
 
     # -- Resume ------------------------------------------------------------ #
 
-    def _recover_from_manifest(self) -> None:
+    def _start_clean(self) -> None:
+        """Remove everything a previous build left behind.
+
+        Rows are appended, so old rows would otherwise stay in front of the new
+        ones. Files are unlinked rather than truncated, because a reader may
+        still have the old ones memory-mapped.
+        """
+        for name in _CACHE_FILES:
+            (self._dir / name).unlink(missing_ok=True)
+        if self._fingerprint is not None:
+            write_fingerprint(self._dir, self._fingerprint, BUILD_FINGERPRINT_JSON)
+
+    def _has_same_sources(self) -> bool:
+        """Whether the unfinished build was started from the current sources."""
+        recorded = read_fingerprint(self._dir, BUILD_FINGERPRINT_JSON)
+        if recorded is None or self._fingerprint is None:
+            return recorded is self._fingerprint
+        return recorded.get('hash') == self._fingerprint['hash']
+
+    def _recover_from_manifest(self) -> bool:
         """Reopen the cache in append mode, validating prior row counts.
 
         If the three ``.bin`` files disagree in length (e.g. crash mid-write),
         truncate all three back to the manifest's row count. That guarantees
         matched row lengths on resume.
+
+        Returns:
+            Whether there was an unfinished build of the same sources to resume.
         """
         manifest_path = self._dir / MANIFEST_JSONL
         if not manifest_path.exists():
-            return
+            return False
+        if not self._has_same_sources():
+            logger.warning('Discarding unfinished build of other sources in {}', self._dir)
+            return False
 
         rows: list[dict[str, Any]] = []
         with manifest_path.open('r') as f:
@@ -112,7 +167,7 @@ class MemmapCacheWriter:
                     break
 
         if not rows:
-            return
+            return False
 
         # Shapes come from the first row; later rows are validated on write.
         first = rows[0]
@@ -135,6 +190,7 @@ class MemmapCacheWriter:
                 f.write(json.dumps(row) + '\n')
 
         logger.info('Cache resume: {} rows already written in {}', self._row_count, self._dir)
+        return True
 
     def _truncate_to_row_count(
         self, fname: str, row_shape: tuple[int, ...], dtype: np.dtype
@@ -277,10 +333,16 @@ class MemmapCacheWriter:
 
         self._build_index_and_sidecars()
         self._write_shapes_json()
-        write_fingerprint(self._dir, compute_fingerprint(config_payload, source_paths, root=root))
+        # Prefer the fingerprint from the start of the build: sources edited in
+        # the meantime are not reflected in the rows and must invalidate them.
+        fingerprint = self._fingerprint or compute_fingerprint(
+            config_payload, source_paths, root=root
+        )
+        write_fingerprint(self._dir, fingerprint)
 
         # Manifest is write-log only; index.parquet is the durable source of truth.
         (self._dir / MANIFEST_JSONL).unlink(missing_ok=True)
+        (self._dir / BUILD_FINGERPRINT_JSON).unlink(missing_ok=True)
 
         mark_complete(self._dir)
         logger.info('Cache finalized: {} rows at {}', self._row_count, self._dir)

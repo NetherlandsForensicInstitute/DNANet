@@ -16,6 +16,8 @@ INDEX_PARQUET = 'index.parquet'
 SHAPES_JSON = 'shapes.json'
 FINGERPRINT_JSON = 'fingerprint.json'
 MANIFEST_JSONL = 'manifest.jsonl'
+# Fingerprint of the sources an unfinished build was started from.
+BUILD_FINGERPRINT_JSON = 'build_fingerprint.json'
 # Deduped sidecars — panels and allele annotations are heavily repeated across
 # rows (all replicas of the same sample share one annotation; many samples
 # share one ladder-adjusted panel), so we intern them once and reference by key.

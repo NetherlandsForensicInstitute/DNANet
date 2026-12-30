@@ -42,6 +42,7 @@ from dnanet.data.cache import (
     compute_key,
     is_complete,
     cache_key_dir,
+    compute_fingerprint,
     validate_fingerprint,
 )
 from dnanet.data.image import HIDImage
@@ -318,7 +319,8 @@ class HIDDataset(Dataset, TransformableDataset):
         root: PathLike | None = None,
     ) -> None:
         source_paths = self._fingerprint_source_paths(file_entries)
-        with MemmapCacheWriter(self._cache_dir) as writer:
+        fingerprint = compute_fingerprint(config_payload, source_paths, root=root)
+        with MemmapCacheWriter(self._cache_dir, fingerprint) as writer:
             resume = writer.resume_paths()
             if resume:
                 remaining = [e for e in file_entries if str(e[0]) not in resume]
