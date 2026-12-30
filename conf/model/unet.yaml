@@ -12,6 +12,7 @@ architecture:
 
 loss:
   _target_: dnanet.models.loss.DiceLoss
+  ignore_index: null  # target value to leave out of the loss and the metrics; null uses all positions
 
 data_transform:
   _target_: dnanet.data.transformer.SegmentationTransformer

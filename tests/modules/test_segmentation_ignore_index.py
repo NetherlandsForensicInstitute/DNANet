@@ -6,10 +6,11 @@ import lightning as L
 from torch.optim import SGD
 from torchmetrics import MetricCollection
 from torch.utils.data import DataLoader, TensorDataset
-from torchmetrics.classification import MulticlassF1Score
+from torchmetrics.classification import BinaryF1Score, MulticlassF1Score
 
+from dnanet.models.loss import DiceLoss
 from dnanet.models.unet import UNet
-from dnanet.modules.segmentation import MultiClassSegmentationModule
+from dnanet.modules.segmentation import SegmentationModule, MultiClassSegmentationModule
 
 
 SHAPE = (4, 5, 64)
@@ -77,4 +78,22 @@ def test_multiclass_metrics_skip_ignored_targets(loss_ignores, module_ignores):
     keep = y != loss_ignores
     expected = MulticlassF1Score(num_classes=3, average='macro')(preds[keep], y[keep])
     assert metrics['test/f1'] == pytest.approx(expected.item())
+    assert {'train/f1', 'val/f1'} <= set(metrics)
+
+
+def test_binary_metrics_skip_targets_ignored_by_the_dice_loss():
+    """Unfiltered, the binary metrics reject targets other than 0 and 1."""
+    y = _targets(2, -1)
+    network = UNet(depth=1, kernel_size=(3, 3), num_filters=2)
+    module = SegmentationModule(
+        model=network,
+        loss_fn=DiceLoss(ignore_index=-1),
+        optimizer=SGD(network.parameters(), lr=0.01),
+        metrics=MetricCollection({'f1': BinaryF1Score()}),
+    )
+    metrics, preds = _run(module, y)
+
+    assert preds.shape == SHAPE
+    keep = y != -1
+    assert metrics['test/f1'] == pytest.approx(BinaryF1Score()(preds[keep], y[keep]).item())
     assert {'train/f1', 'val/f1'} <= set(metrics)

@@ -31,10 +31,17 @@ class PerRFUOutcomeMetric(Metric):
     is_differentiable = False
     higher_is_better = None
 
-    def __init__(self, threshold: float = 0.5, **kwargs) -> None:
-        """Initialize the accumulator with a prediction threshold."""
+    def __init__(self, threshold: float = 0.5, ignore_index: int | None = None, **kwargs) -> None:
+        """Initialize the accumulator.
+
+        Args:
+            threshold: Minimum prediction that counts as positive.
+            ignore_index: Target value of positions that do not count at all.
+            **kwargs: Passed to :class:`torchmetrics.Metric`.
+        """
         super().__init__(**kwargs)
         self.threshold = threshold
+        self.ignore_index = ignore_index
         self.add_state('tp_rfus', default=[], dist_reduce_fx='cat')
         self.add_state('fp_rfus', default=[], dist_reduce_fx='cat')
         self.add_state('fn_rfus', default=[], dist_reduce_fx='cat')
@@ -54,12 +61,14 @@ class PerRFUOutcomeMetric(Metric):
 
         pred_mask = preds >= self.threshold
         target_mask = targets.bool()
-        valid_rfu_mask = torch.isfinite(rfu_values)
+        valid_mask = torch.isfinite(rfu_values)
+        if self.ignore_index is not None:
+            valid_mask &= targets != self.ignore_index
 
         rfu_values = rfu_values.float()
-        self.tp_rfus.append(rfu_values[target_mask & pred_mask & valid_rfu_mask].detach())
-        self.fp_rfus.append(rfu_values[(~target_mask) & pred_mask & valid_rfu_mask].detach())
-        self.fn_rfus.append(rfu_values[target_mask & (~pred_mask) & valid_rfu_mask].detach())
+        self.tp_rfus.append(rfu_values[target_mask & pred_mask & valid_mask].detach())
+        self.fp_rfus.append(rfu_values[(~target_mask) & pred_mask & valid_mask].detach())
+        self.fn_rfus.append(rfu_values[target_mask & (~pred_mask) & valid_mask].detach())
 
     def compute(self) -> dict[str, Tensor]:
         """Return accumulated RFU values grouped by outcome."""
