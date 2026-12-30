@@ -13,6 +13,7 @@ Usage::
 
 from __future__ import annotations
 
+import copy
 import json
 from typing import TYPE_CHECKING, List, Mapping
 from pathlib import Path
@@ -23,6 +24,7 @@ from loguru import logger
 from omegaconf import OmegaConf, DictConfig, ListConfig
 from hydra.utils import get_class, instantiate
 from torch.utils.data import ConcatDataset
+from hydra.core.hydra_config import HydraConfig
 
 from dnanet.tasks.train import _build_logger
 from dnanet.data.splitting import STRATEGY_DEFAULT, STRATEGY_OPTIONS
@@ -46,6 +48,46 @@ def _apply_active_transform(dataset: Dataset, transform: TransformDataCallable) 
             ds._transform = transform
         else:
             logger.warning('Dataset {} has no transform support; skipping', type(ds).__name__)
+
+
+def _cli_overrides() -> list[str]:
+    """Return the overrides given on the command line; empty outside a Hydra run."""
+    return list(HydraConfig.get().overrides.task) if HydraConfig.initialized() else []
+
+
+def _with_checkpoint_transform(cfg: DictConfig, checkpoint_cfg: DictConfig) -> DictConfig:
+    """Return ``cfg`` with the input transform the checkpoint was trained with.
+
+    The composed ``model.data_transform`` holds the defaults of the selected
+    model config, not the preprocessing used in training. Replacing it keeps
+    ``model.data_transform_active``, which wraps it, consistent with the
+    checkpoint. Checkpoint configs that predate an option do not list it, so the
+    transform falls back to the default that reproduces the old behaviour.
+
+    ``model.data_transform`` overrides on the command line still win: single
+    fields are applied on top of the checkpoint's transform, anything else
+    selects the composed transform as a whole.
+    """
+    trained_with = OmegaConf.select(checkpoint_cfg, 'model.data_transform')
+    if trained_with is None or OmegaConf.select(cfg, 'model.data_transform') is None:
+        return cfg
+    transform = OmegaConf.to_container(trained_with, resolve=True)
+
+    prefix = 'model.data_transform'
+    for override in _cli_overrides():
+        key = override.partition('=')[0].lstrip('+~')
+        if key != prefix and not key.startswith(f'{prefix}.'):
+            continue
+        field = key[len(prefix) + 1 :]
+        if override.startswith('~') or not field or field == '_target_' or '.' in field:
+            logger.info('Using the input transform from the command line')
+            return cfg
+        transform[field] = OmegaConf.select(cfg, key)
+
+    logger.info('Using the input transform of the checkpoint: {}', transform)
+    cfg = copy.deepcopy(cfg)
+    OmegaConf.update(cfg, prefix, transform, merge=False, force_add=True)
+    return cfg
 
 
 def _as_2d_array(array: np.ndarray) -> np.ndarray:
@@ -165,6 +207,7 @@ def run(
     if not isinstance(checkpoint_cfg, DictConfig):
         raise ValueError(f'Checkpoint config must be a YAML mapping: {checkpoint_config_path}')
     logger.info('Loaded checkpoint config from {}', checkpoint_config_path)
+    cfg = _with_checkpoint_transform(cfg, checkpoint_cfg)
 
     # -- Build model and loss from checkpoint config -----------------------
     network = instantiate(checkpoint_cfg.model.architecture)
