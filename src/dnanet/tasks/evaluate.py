@@ -221,8 +221,8 @@ def run(
     if cfg.evaluate.get('save_predictions', False):
         # TODO do not do a second loop of predictions to save them to disk
         pred_arrays = trainer.predict(
-            model, dataloaders=datamodule.train_dataloader(), return_predictions=True
-        )  # FIXME: use datamodule test dataloader
+            model, dataloaders=datamodule.test_dataloader(), return_predictions=True
+        )
         pred_dir = Path(cfg.output_dir) / cfg.evaluate.get('predictions_dir', 'predictions')
         pred_dir.mkdir(parents=True, exist_ok=True)
         for i, pred in enumerate(pred_arrays):
