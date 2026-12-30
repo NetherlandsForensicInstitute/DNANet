@@ -5,7 +5,6 @@ defaults:
   - /train@_global_.train: peaknet
 
 
-peak_threshold: 25
 window_size: 120
 
 threshold: 25
