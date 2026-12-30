@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Python 3.12–3.14
+- Python 3.12 or 3.13 (`>=3.12,<3.14`)
 - PyTorch 2.0+ (with MPS/CUDA support recommended)
 
 ## Install from Source

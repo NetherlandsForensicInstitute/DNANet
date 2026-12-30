@@ -100,7 +100,7 @@ End-to-end pipelines for STR profile analysis from capillary electrophoresis `.h
 
 ```
 src/dnanet/
-├── cli.py                  # Hydra entry point (train / evaluate / cross_validate)
+├── cli.py                  # Hydra entry point (train / evaluate / cross_validate / infer)
 ├── core/                   # Domain primitives (allele, marker, panel, constants, annotation)
 ├── data/                   # Data loading & preprocessing
 │   ├── datamodule.py       # Lightning DataModule
@@ -125,11 +125,15 @@ src/dnanet/
 ├── tasks/                  # Task runners (dispatched by CLI)
 │   ├── train.py
 │   ├── evaluate.py
-│   └── cross_validate.py
+│   ├── cross_validate.py
+│   └── infer.py
+├── infer/                  # Batch inference pipeline for allele calling
+│   ├── pipeline.py         # Checkpoint-based prediction pipeline
+│   └── output.py           # Inference output formatting
 ├── evaluation/             # Metrics & visualization
 │   ├── metrics/            # Allele-level, per-RFU metrics
 │   ├── allele_caller.py    # Allele calling strategies
-│   ├── callbacks.py        # Lightning callbacks for evaluation
+│   ├── callbacks/          # Lightning callbacks for evaluation
 │   └── visualization.py    # EPG plotting
 ├── tools/                  # CLI tools
 │   └── dnannotator/          # Interactive annotation tool (dnanet-label)
@@ -139,7 +143,7 @@ src/dnanet/
 ### Design patterns
 
 - **Command** — CLI dispatches to task functions, each receives full Hydra config
-- **Composition over Inheritance** — Hydra composes YAML config groups (data, model, training, logging) at runtime
+- **Composition over Inheritance** — Hydra composes YAML config groups (data, model, train, logging) at runtime
 - **Strategy** — Kit-agnostic scaling via strategy pattern (PowerPlex Fusion 6C, GlobalFiler, PowerPlex Y23)
 
 ## Tech stack
@@ -158,7 +162,7 @@ src/dnanet/
 pip install -e ".[tools]"
 ```
 
-Requires Python 3.12–3.14.
+Requires Python 3.12 or 3.13 (`>=3.12,<3.14`).
 
 ## Pre-commit hooks
 
