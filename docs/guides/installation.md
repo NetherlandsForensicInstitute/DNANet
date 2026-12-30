@@ -3,7 +3,7 @@
 ## Requirements
 
 - Python 3.12 or 3.13 (`>=3.12,<3.14`)
-- PyTorch 2.0+ (with MPS/CUDA support recommended)
+- PyTorch 2.5.1+ (with MPS/CUDA support recommended)
 
 ## Install from Source
 
@@ -15,8 +15,8 @@ cd DNANet-clean
 python -m venv .venv
 source .venv/bin/activate
 
-# Install with development dependencies
-pip install -e ".[dev]"
+# Install with development dependencies (--group needs pip 25.1 or newer)
+pip install -e . --group testing --group quality
 ```
 
 ## Verify Installation

@@ -33,8 +33,8 @@ electrophoresis instruments.
 ## Quick Start
 
 ```bash
-# Install (editable, with dev dependencies)
-pip install -e ".[dev]"
+# Install (editable)
+pip install -e .
 
 # Train a U-Net on the NFI R&D dataset
 dnanet task=train data=dnanet_rd model=unet train=segmentation
