@@ -529,11 +529,20 @@ class NFIRnDStrategy(DatasetStrategy):
                     '`stratify_noc` is set to True but cannot be combined with `genotype_aware`'
                 )
 
-            _, group_indices = cls._get_mixture_dataset_groups(dataset)
+            group_names, group_indices = cls._get_mixture_dataset_groups(dataset)
+
+            # Split group positions, so the log can name the mixture datasets.
+            groups = range(len(group_indices))
+
+            def indices_of(split: list[int]) -> list[int]:
+                return [i for g in split for i in group_indices[g]]
+
+            def names_of(split: list[int]) -> list[str]:
+                return sorted(group_names[g] for g in split)
 
             if test_fraction > 0.0:
                 main_groups, test_groups = train_test_split(
-                    group_indices,
+                    groups,
                     train_size=1.0 - test_fraction,
                     random_state=seed,
                     stratify=None,
@@ -545,13 +554,16 @@ class NFIRnDStrategy(DatasetStrategy):
                     random_state=seed,
                     stratify=None,
                 )
-                train_idx = [i for group in train_groups for i in group]
-                val_idx = [i for group in val_groups for i in group]
-                test_idx = [i for group in test_groups for i in group]
+                train_idx = indices_of(train_groups)
+                val_idx = indices_of(val_groups)
+                test_idx = indices_of(test_groups)
                 logger.info(
                     f'Fractional 3-way split | {fraction:.0%} train / '
                     f'{1 - fraction - test_fraction:.0%} val / {test_fraction:.0%} test | '
-                    'Genotype aware'
+                    'Genotype aware | '
+                    f'train: {names_of(train_groups)}, '
+                    f'val: {names_of(val_groups)}, '
+                    f'test: {names_of(test_groups)}'
                 )
                 return (
                     Subset(dataset, train_idx),
@@ -560,16 +572,18 @@ class NFIRnDStrategy(DatasetStrategy):
                 )
 
             train_groups, val_groups = train_test_split(
-                group_indices, train_size=fraction, random_state=seed, stratify=None
+                groups, train_size=fraction, random_state=seed, stratify=None
             )
-            train_idx = [i for group in train_groups for i in group]
-            val_idx = [i for group in val_groups for i in group]
+            train_idx = indices_of(train_groups)
+            val_idx = indices_of(val_groups)
 
             actual_fraction = len(train_idx) / (len(train_idx) + len(val_idx))
 
             logger.info(
                 f'Fractional split | {fraction:.0%} train (actual {actual_fraction:.1%}) | '
-                'Genotype aware'
+                'Genotype aware | '
+                f'train: {names_of(train_groups)}, '
+                f'val: {names_of(val_groups)}'
             )
 
         else:

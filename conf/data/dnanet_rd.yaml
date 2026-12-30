@@ -27,4 +27,6 @@ dataset:
 
 # splitting options
 stratify_noc: false
-group_by_replica: false
+# Keep replicates of the same mixture (shared donors) on the same side of the
+# split. The splitting configs forward this key to NFIRnDStrategy._split.
+genotype_aware: true

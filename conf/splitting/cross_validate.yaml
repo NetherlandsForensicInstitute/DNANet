@@ -1,3 +1,7 @@
 k_folds: 6
 test_fraction: 0.0
 seed: ${seed}
+# When the data config lacks these keys, the option is not passed on and the
+# dataset strategy's own default applies.
+stratify_noc: ${oc.select:data.stratify_noc,strategy_default}
+genotype_aware: ${oc.select:data.genotype_aware,strategy_default}
