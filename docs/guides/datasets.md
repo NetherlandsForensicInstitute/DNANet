@@ -148,6 +148,9 @@ dataset:
   root: data/my_dataset/
   scaling_strategy: ${data.scaling_strategy}
   dataset_strategy: ${data.dataset_strategy}
+  include_size_standard: true  # the U-Net needs an even number of dye rows
+  # Lets the selected model decide how profiles become (x, y) tensors
+  transform: ${oc.select:model.data_transform_active,${oc.select:model.data_transform,null}}
 
 scaling_strategy:
   _target_: dnanet.data.strategies.scaling.powerplex_fusion_6c.PowerPlexFusion6CStrategy
