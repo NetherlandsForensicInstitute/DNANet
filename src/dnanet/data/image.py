@@ -20,6 +20,7 @@ Design pattern: **Null Object** (for annotation)
 from __future__ import annotations
 
 import abc
+import warnings
 from abc import abstractmethod
 from typing import TYPE_CHECKING, Any, MutableMapping
 from pathlib import Path
@@ -41,10 +42,6 @@ if TYPE_CHECKING:
         ScanpointAnnotation,
     )
     from dnanet.data.strategies.scaling import ScalingStrategy
-
-
-# Default RFU detection threshold
-_DEFAULT_RFU_THRESHOLD = 40
 
 
 class TrainableElement(abc.ABC):  # noqa: D101
@@ -77,7 +74,7 @@ class HIDImage(TrainableElement):
         allele_annotation: Pre-built allele-level annotation (e.g. from cache).
         load_in_memory: Keep the loaded data in memory.
         data_loading_strategy: One of "raw", "analyzed", "superior".
-        rfu_threshold: Minimum RFU for peak detection.
+        rfu_threshold: Deprecated and ignored; it never had an effect.
         meta: Additional metadata dictionary.
     """
 
@@ -91,14 +88,19 @@ class HIDImage(TrainableElement):
         allele_annotation: AlleleAnnotation | None = None,
         load_in_memory: bool = True,
         data_loading_strategy: str = 'superior',
-        rfu_threshold: float = _DEFAULT_RFU_THRESHOLD,
+        rfu_threshold: float | None = None,
         meta: MutableMapping[str, Any] | None = None,
     ) -> None:
+        if rfu_threshold is not None:
+            warnings.warn(
+                'HIDImage(rfu_threshold=...) has no effect and will be removed.',
+                DeprecationWarning,
+                stacklevel=2,
+            )
         self.path = Path(path)
         self.include_size_standard = include_size_standard
         self.load_in_memory = load_in_memory
         self.data_loading_strategy = data_loading_strategy
-        self.rfu_threshold = rfu_threshold
         self.scaling_strategy = scaling_strategy
 
         self._adjusted_panel = adjusted_panel

@@ -24,8 +24,25 @@ class TestHIDImageInit:
         assert img.path.name == 'fake.hid'
         assert img.load_in_memory is True
         assert img.data_loading_strategy == 'superior'
-        assert img.rfu_threshold == 40
         assert img._data is None
+
+    def test_no_deprecation_warning_by_default(self, ppf6c, recwarn):
+        HIDImage(path='fake.hid', scaling_strategy=ppf6c)
+        assert not [w for w in recwarn if w.category is DeprecationWarning]
+
+    def test_rfu_threshold_is_accepted_with_deprecation_warning(self, ppf6c):
+        with pytest.warns(DeprecationWarning, match='rfu_threshold'):
+            img = HIDImage(path='fake.hid', scaling_strategy=ppf6c, rfu_threshold=40)
+        assert not hasattr(img, 'rfu_threshold')
+
+    def test_rfu_threshold_keeps_its_positional_slot(self, ppf6c):
+        """Callers passing every argument by position must still reach ``meta``."""
+        with pytest.warns(DeprecationWarning, match='rfu_threshold'):
+            img = HIDImage(
+                'fake.hid', ppf6c, None, False, None, None, True, 'raw', 40, {'noc': '2p'}
+            )
+        assert img.data_loading_strategy == 'raw'
+        assert img.meta['noc'] == '2p'
 
     def test_meta_defaults_to_empty_dict(self, ppf6c):
         img = HIDImage(path='fake.hid', scaling_strategy=ppf6c)
