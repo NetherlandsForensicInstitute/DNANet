@@ -45,7 +45,7 @@ dnanet task=train data=provedit model=unet train=segmentation
 # Evaluate a checkpoint
 dnanet task=evaluate data=dnanet_rd model=unet checkpoint=outputs/.../checkpoints/best.ckpt
 
-# 5-fold cross-validation
+# K-fold cross-validation (6 folds by default, see splitting.k_folds)
 dnanet task=cross_validate data=dnanet_rd model=unet train=segmentation
 
 # Call alleles with a trained model

@@ -58,8 +58,9 @@ dnanet task=cross_validate \
     splitting=cross_validate
 ```
 
-This trains 5 models (one per fold), evaluates each on its held-out fold,
-and reports aggregate metrics with mean and standard deviation.
+This trains one model per fold (6 by default, set with `splitting.k_folds`),
+evaluates each on its held-out fold, and reports aggregate metrics with
+mean and standard deviation.
 
 ## 5. Programmatic Usage
 

@@ -194,7 +194,7 @@ dnanet task=train data=provedit model=unet
 # Evaluate a checkpoint
 dnanet task=evaluate data=dnanet_rd model=unet checkpoint=outputs/.../best.ckpt
 
-# 5-fold cross-validation
+# K-fold cross-validation (6 folds by default, see splitting.k_folds)
 dnanet task=cross_validate data=dnanet_rd model=unet
 
 # Override any config from CLI
