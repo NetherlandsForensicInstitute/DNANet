@@ -21,6 +21,8 @@ dependencies = [
     "scipy>=1.15.1",
     "pyarrow>=15.0.0",
     "pydantic>=2.12.5",
+    # Dataset splitting (KFold, StratifiedKFold, train_test_split)
+    "scikit-learn>=1.4.0",
 
     # Visualization
     "matplotlib>=3.10.1",
