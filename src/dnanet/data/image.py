@@ -78,6 +78,9 @@ class HIDImage(TrainableElement):
         data_loading_strategy: One of "raw", "analyzed", "superior".
         rfu_threshold: Minimum RFU for peak detection.
         meta: Additional metadata dictionary.
+        baseline_method: Baseline subtraction method used when
+            ``data_loading_strategy='superior'`` ('classic', 'superior' or
+            'enhanced'). Ignored for other strategies.
     """
 
     def __init__(
@@ -92,12 +95,14 @@ class HIDImage(TrainableElement):
         data_loading_strategy: str = 'superior',
         rfu_threshold: float = _DEFAULT_RFU_THRESHOLD,
         meta: MutableMapping[str, Any] | None = None,
+        baseline_method: str = 'superior',
     ) -> None:
         self.path = Path(path)
         self.include_size_standard = include_size_standard
         self.load_in_memory = load_in_memory
         self.data_loading_strategy = data_loading_strategy
         self.rfu_threshold = rfu_threshold
+        self.baseline_method = baseline_method
         self.scaling_strategy = scaling_strategy
 
         self._adjusted_panel = adjusted_panel
@@ -162,7 +167,12 @@ class HIDImage(TrainableElement):
         if not self.path.exists():
             raise FileNotFoundError(str(self.path))
 
-        profile = get_peak_data(self.path, self.scaling_strategy, self.data_loading_strategy)
+        profile = get_peak_data(
+            self.path,
+            self.scaling_strategy,
+            self.data_loading_strategy,
+            baseline_method=self.baseline_method,
+        )
         if profile is None:
             return None
 

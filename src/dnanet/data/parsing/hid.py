@@ -28,7 +28,7 @@ from collections import Counter
 import numpy as np
 from loguru import logger
 
-from dnanet.data.preprocessing.baseline import baseline_superior
+from dnanet.data.preprocessing.baseline import get_baseline_method
 
 
 if TYPE_CHECKING:
@@ -182,6 +182,7 @@ def get_peak_data(
     path: PathLike,
     scaling_strategy: ScalingStrategy,
     data_loading_strategy: str = 'superior',
+    baseline_method: str = 'superior',
 ) -> np.ndarray | None:
     """Extract dye channel data from an HID or FSA file.
 
@@ -189,15 +190,23 @@ def get_peak_data(
         path: Path to the HID/FSA file.
         scaling_strategy: Strategy containing STRKit channel configuration.
         data_loading_strategy: Data loading strategy: 'raw', 'analyzed', or 'superior'.
+        baseline_method: Baseline subtraction method applied when
+            ``data_loading_strategy='superior'``: 'classic', 'superior' or
+            'enhanced' (see BASELINE_METHODS). Ignored for other strategies.
 
     Returns:
         Array of shape (num_channels, N) containing RFU values for each dye channel,
         or None on failure.
+
+    Raises:
+        ValueError: If ``baseline_method`` is not a registered method, also when the
+            loading strategy does not use it.
     """
     if data_loading_strategy not in ('raw', 'analyzed', 'superior'):
         raise ValueError(
             f"strategy must be 'raw', 'analyzed', or 'superior', got '{data_loading_strategy}'"
         )
+    subtract_baseline = get_baseline_method(baseline_method)
 
     data = parse_hid(path)
     if data is None:
@@ -226,8 +235,7 @@ def get_peak_data(
         return None
 
     if data_loading_strategy == 'superior':
-        baseline = baseline_superior(dyes)
-        dyes = dyes - baseline
+        dyes = dyes - subtract_baseline(dyes)
 
     iinfo = np.iinfo(np.int16)
     return np.clip(dyes, iinfo.min, iinfo.max).astype(np.int16)

@@ -58,6 +58,7 @@ from dnanet.data.preprocessing.peaks import (
     find_peak_idx_near_or_in_range,
     find_absolute_peak_idx_in_range,
 )
+from dnanet.data.preprocessing.baseline import get_baseline_method
 from dnanet.data.ladders.ladder_allele_catalog import LadderAlleleCatalog
 
 
@@ -150,6 +151,11 @@ class HIDDataset(Dataset, TransformableDataset):
         # affected: alleles without a peak above the threshold stay in
         # ``allele_annotation``, so allele metrics count them as misses.
         annotation_peak_threshold: int = 0,
+        # Baseline subtraction for data_loading_strategy='superior' (see
+        # BASELINE_METHODS). Applies to the samples and to the annotation
+        # adjustment; ladders are always loaded with 'superior', because ladder
+        # peak detection is tuned to it.
+        baseline_method: str = 'superior',
     ) -> None:
         super().__init__()
 
@@ -163,6 +169,8 @@ class HIDDataset(Dataset, TransformableDataset):
                 f'peak, got {annotation_peak_threshold!r}'
             )
 
+        get_baseline_method(baseline_method)  # raises on unknown names
+
         self.root = Path(root)
         if hf_repo_id is not None:
             ensure_dataset(self.root, hf_repo_id, revision=hf_revision)
@@ -170,6 +178,7 @@ class HIDDataset(Dataset, TransformableDataset):
         self.skip_if_invalid_ladder = skip_if_invalid_ladder
         self.include_size_standard = include_size_standard
         self.data_loading_strategy = data_loading_strategy
+        self.baseline_method = baseline_method
         self._transform = transform
         self.load_in_memory = load_in_memory
         self.allow_missing_annotations = allow_missing_annotations
@@ -195,6 +204,7 @@ class HIDDataset(Dataset, TransformableDataset):
             skip_if_invalid_ladder=self.skip_if_invalid_ladder,
             allow_missing_annotations=self.allow_missing_annotations,
             annotation_peak_threshold=self.annotation_peak_threshold,
+            baseline_method=self.baseline_method,
         )
 
         self._cache_validate = cache_validate
@@ -213,6 +223,7 @@ class HIDDataset(Dataset, TransformableDataset):
             skip_if_invalid_ladder=self.skip_if_invalid_ladder,
             allow_missing_annotations=self.allow_missing_annotations,
             annotation_peak_threshold=self.annotation_peak_threshold,
+            baseline_method=self.baseline_method,
         )
 
         self._resolve_cache(config_payload)
@@ -402,6 +413,7 @@ class HIDDataset(Dataset, TransformableDataset):
                 adjusted_panel=current_panel,
                 include_size_standard=self.include_size_standard,
                 data_loading_strategy=self.data_loading_strategy,
+                baseline_method=self.baseline_method,
                 allele_annotation=allele_annotation,
                 load_in_memory=True,  # force in-memory just long enough to write it
             )
@@ -693,6 +705,8 @@ class HIDDataset(Dataset, TransformableDataset):
             path=entry.path,
             scaling_strategy=self._scaling,
             include_size_standard=self.include_size_standard,
+            data_loading_strategy=self.data_loading_strategy,
+            baseline_method=self.baseline_method,
             load_in_memory=False,
         )
 
@@ -738,6 +752,8 @@ class HIDDataset(Dataset, TransformableDataset):
             scaling_strategy=self._scaling,
             adjusted_panel=adjusted_panel,
             include_size_standard=self.include_size_standard,
+            data_loading_strategy=self.data_loading_strategy,
+            baseline_method=self.baseline_method,
             allele_annotation=allele_annotation,
             load_in_memory=False,
             meta=meta,

@@ -103,5 +103,4 @@ def test_invalid_threshold_is_rejected_before_any_work(tmp_path, value, monkeypa
 
 def test_existing_positional_parameters_keep_their_place():
     parameters = list(inspect.signature(HIDDataset).parameters)
-    assert parameters[-1] == 'annotation_peak_threshold'
-    assert parameters.index('cache_validate') == 12
+    assert parameters[12:15] == ['cache_validate', 'hf_repo_id', 'hf_revision']
