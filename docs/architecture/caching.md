@@ -34,11 +34,17 @@ Two hashes drive invalidation:
 | hash | input | stored as | purpose |
 |---|---|---|---|
 | **key** | config only (strategies, adjustment, flags, `cache_version`) | 16-char hex used as the cache directory name | routes a config to its cache dir |
-| **fingerprint** | config + every source file's `(path, mtime_ns, size)` | full SHA256 in `fingerprint.json` | detects source changes on disk; mismatched → rebuild |
+| **fingerprint** | config + the `(path, SHA256 of contents)` of each tracked source file, including every collected sample HID | full SHA256 in `fingerprint.json` | detects source changes on disk; mismatched → rebuild |
 
 Changing any config parameter produces a different key and a fresh cache
-directory. Touching a source HID re-stamps its mtime and invalidates the
-fingerprint in the existing directory.
+directory. Changing the contents of a source HID, or adding,
+removing or renaming one, invalidates the fingerprint in the existing
+directory. Modification times are ignored, so touching a file or copying it
+back unchanged does not trigger a rebuild. Paths inside `root` are recorded
+relative to it.
+
+Validation hashes the tracked files each time an existing cache is opened.
+`HIDDataset(cache_validate=False)` skips it and uses a complete cache as is.
 
 `CACHE_VERSION` (in `layout.py`) is bumped whenever the on-disk layout
 changes; old caches automatically miss and rebuild.
