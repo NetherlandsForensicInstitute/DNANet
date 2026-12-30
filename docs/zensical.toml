@@ -10,6 +10,7 @@ nav = [
     {"Quickstart" = "guides/quickstart"},
     {"Configuration" = "guides/configuration"},
     {"Datasets" = "guides/datasets"},
+    {"Experiment Options" = "guides/experiment-options"},
   ]},
   {"Architecture" = [
     {"Overview" = "architecture/overview"},
