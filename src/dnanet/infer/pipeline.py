@@ -47,11 +47,13 @@ from dnanet.infer.output import (
     InferenceResult,
 )
 from dnanet.data.ladders.ladder import Ladder
+from dnanet.infer.preprocessing import InputPreprocessing
 from dnanet.evaluation.allele_caller import (
     AlleleCaller,
     ExactBasePairCaller,
     NearestBasePairCaller,
 )
+from dnanet.data.preprocessing.scaling import scale_rfu_torch
 from dnanet.data.ladders.ladder_allele_catalog import LadderAlleleCatalog
 
 
@@ -78,17 +80,40 @@ class InferencePipeline:
         scaling_strategy: Kit-specific scaling strategy defining the panel,
             size standard, and dye configuration.
         device: Torch device to run inference on. Defaults to auto-detect.
+        log_scale: Apply log1p scaling to the model input.
+        max_rfu: RFU ceiling for normalising the model input; 0 turns it off.
+        baseline_method: 'classic', 'superior' or 'enhanced'.
+        data_loading_strategy: 'raw', 'analyzed' or 'superior'.
+
+    The last four describe the preprocessing the model was trained with. When
+    left at None they come from the training config next to the checkpoint, or
+    else from the defaults, see :class:`~dnanet.infer.preprocessing.InputPreprocessing`.
     """
+
+    preprocessing = InputPreprocessing()
 
     def __init__(
         self,
         checkpoint: str | Path,
         scaling_strategy: ScalingStrategy,
         device: str | torch.device | None = None,
+        *,
+        log_scale: bool | None = None,
+        max_rfu: int | None = None,
+        baseline_method: str | None = None,
+        data_loading_strategy: str | None = None,
     ) -> None:
         self.checkpoint = Path(checkpoint)
         self.scaling_strategy = scaling_strategy
         self.device = device or ('cuda' if torch.cuda.is_available() else 'cpu')
+
+        self.preprocessing = InputPreprocessing.for_checkpoint(
+            self.checkpoint,
+            log_scale=log_scale,
+            max_rfu=max_rfu,
+            baseline_method=baseline_method,
+            data_loading_strategy=data_loading_strategy,
+        )
 
         # Load model from checkpoint
         self._module, self._model_type = self._load_model()
@@ -424,6 +449,8 @@ class InferencePipeline:
             scaling_strategy=self.scaling_strategy,
             include_size_standard=False,
             load_in_memory=True,
+            data_loading_strategy=self.preprocessing.data_loading_strategy,
+            baseline_method=self.preprocessing.baseline_method,
         )
 
         if image.data is None:
@@ -444,7 +471,13 @@ class InferencePipeline:
             data = data[:num_dyes]
 
         signal_array = data.copy()
-        tensor_input = torch.tensor(data, dtype=torch.float32).unsqueeze(0).to(self.device)
+        # Only the model input is scaled; allele calling uses RFU.
+        tensor_input = scale_rfu_torch(
+            torch.tensor(data, dtype=torch.float32),
+            log_scale=self.preprocessing.log_scale,
+            max_rfu=self.preprocessing.max_rfu,
+        )
+        tensor_input = tensor_input.unsqueeze(0).to(self.device)
 
         # Run model inference
         with torch.no_grad():
@@ -534,7 +567,8 @@ class InferencePipeline:
                 warnings.append('Could not create ladder allele catalog, using default panel')
                 return panel
 
-            # Adjust panel from ladder peaks
+            # Adjust panel from ladder peaks. Ladders always use the 'superior'
+            # loading strategy and baseline, which their peak detection expects.
             adjusted = Ladder.create_adjusted_panel(
                 ladder_path=ladder_path,
                 catalog=catalog,

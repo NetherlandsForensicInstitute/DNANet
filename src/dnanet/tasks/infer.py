@@ -154,6 +154,10 @@ def run(cfg: DictConfig) -> None:
         save_plots=cfg.get('save_plots', False),
         output_dir=output_dir,
         device=cfg.get('device', None),
+        log_scale=cfg.get('log_scale'),
+        max_rfu=cfg.get('max_rfu'),
+        baseline_method=cfg.get('baseline_method'),
+        data_loading_strategy=cfg.get('data_loading_strategy'),
     )
 
     # Save results
