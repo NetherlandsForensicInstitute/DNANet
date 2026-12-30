@@ -25,6 +25,7 @@ from hydra.utils import get_class, instantiate
 from torch.utils.data import ConcatDataset
 
 from dnanet.tasks.train import _build_logger
+from dnanet.data.splitting import STRATEGY_DEFAULT, STRATEGY_OPTIONS
 
 
 if TYPE_CHECKING:
@@ -76,6 +77,11 @@ def resolve_splitting_args(cfg: DictConfig, checkpoint_cfg: DictConfig) -> dict:
        entire dataset" (e.g. a separate test set or negative controls).
     2. ``checkpoint_cfg.splitting`` — the splitting used during training.
 
+    With a splitting override but no data config there is nothing to read the
+    strategy options from, so options that the checkpoint was explicitly
+    trained with are kept. Otherwise files the model was trained on could end
+    up in the test split.
+
     Returns:
         A plain dict of splitting keyword arguments (possibly empty).
 
@@ -88,7 +94,14 @@ def resolve_splitting_args(cfg: DictConfig, checkpoint_cfg: DictConfig) -> dict:
         return {}
     if splitting:
         logger.info('Loading splitting arguments from provided config: {}.', splitting)
-        return dict(splitting)
+        splitting_args = dict(splitting)
+        if not cfg.get('data'):
+            trained_with = checkpoint_cfg.get('splitting') or {}
+            for option in STRATEGY_OPTIONS:
+                is_unset = splitting_args.get(option, False) in (None, STRATEGY_DEFAULT)
+                if is_unset and trained_with.get(option) is not None:
+                    splitting_args[option] = trained_with[option]
+        return splitting_args
     checkpoint_splitting = checkpoint_cfg.get('splitting')
     if checkpoint_splitting:
         logger.info('Loading splitting arguments from checkpoint config: {}.', checkpoint_splitting)

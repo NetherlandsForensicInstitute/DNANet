@@ -393,6 +393,36 @@ class TestEvaluateCheckpoint:
         parts = self._evaluate({'val_fraction': 0.2}, 'splitting=train_val_test')
         assert sum(len(_mixtures(_paths(part))) for part in parts) == 6
 
+    @pytest.mark.parametrize('genotype_aware', [True, False])
+    @pytest.mark.parametrize(
+        'overrides',
+        [['splitting=train_val_test'], ['splitting=train_val', 'splitting.test_fraction=0.2']],
+        ids=['train_val_test', 'train_val'],
+    )
+    def test_splitting_override_never_tests_on_training_files(self, overrides, genotype_aware):
+        options = {'seed': SEED, 'stratify_noc': False, 'genotype_aware': genotype_aware}
+        trained_on, _, _ = dataset_splitter(
+            _Dataset(RD_PATHS, NFIRnDStrategy('DTH')), val_fraction=0.2, **options
+        )
+        _, _, test = self._evaluate({'val_fraction': 0.2, **options}, *overrides)
+        assert set(_paths(test)).isdisjoint(_paths(trained_on))
+
+    def test_provided_data_config_wins_over_checkpoint(self, external_conf):
+        parts = self._evaluate(
+            {'val_fraction': 0.2, 'genotype_aware': False},
+            'data=external',
+            'splitting=train_val_test',
+            searchpath=external_conf,
+        )
+        assert sum(len(_mixtures(_paths(part))) for part in parts) == 6
+
+    def test_explicit_option_wins_over_checkpoint(self):
+        args = resolve_splitting_args(
+            _compose('task=evaluate', 'splitting=train_val_test', 'splitting.genotype_aware=false'),
+            OmegaConf.create({'splitting': {'genotype_aware': True}}),
+        )
+        assert args['genotype_aware'] is False
+
 
 # ---------------------------------------------------------------------------
 # Genotype-aware split: indices and logging
