@@ -89,8 +89,8 @@ Hydra-decorated main function. Dispatches to the appropriate task runner
 based on `cfg.task`.
 
 ```bash
-dnanet task=train data=dnanet_rd model=unet training=segmentation
+dnanet task=train data=dnanet_rd model=unet train=segmentation
 dnanet task=evaluate checkpoint=best.ckpt
-dnanet task=cross_validate training.n_folds=5
+dnanet task=cross_validate splitting=cross_validate
 dnanet task=infer checkpoint=best.ckpt kit=PPF6C hid_profiles='["sample.HID"]'
 ```

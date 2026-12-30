@@ -2,8 +2,8 @@
 
 ## Requirements
 
-- Python 3.12–3.14
-- PyTorch 2.0+ (with MPS/CUDA support recommended)
+- Python 3.12 or 3.13 (`>=3.12,<3.14`)
+- PyTorch 2.5.1+ (with MPS/CUDA support recommended)
 
 ## Install from Source
 
@@ -15,8 +15,8 @@ cd DNANet-clean
 python -m venv .venv
 source .venv/bin/activate
 
-# Install with development dependencies
-pip install -e ".[dev]"
+# Install with development dependencies (--group needs pip 25.1 or newer)
+pip install -e . --group testing --group quality
 ```
 
 ## Verify Installation
@@ -45,7 +45,7 @@ missing or empty:
 
 ```bash
 pip install 'dnanet[hub]'   # or: pdm install -G hub
-dnanet task=train data=dnanet_rd model=unet training=segmentation
+dnanet task=train data=dnanet_rd model=unet train=segmentation
 ```
 
 Disable it with `data.dataset.hf_repo_id=null`, or pin a version with

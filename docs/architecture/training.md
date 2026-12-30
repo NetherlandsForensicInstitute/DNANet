@@ -41,7 +41,7 @@ The `train.run(cfg)` function:
 
 1. **Seed** — `L.seed_everything(cfg.seed)` for reproducibility
 2. **Model** — Instantiate architecture and loss via Hydra `_target_`
-3. **Module** — Select Lightning module by `cfg.training.type`
+3. **Module** — Select Lightning module by `cfg.train.type`
 4. **Data** — Load dataset from config, create `DNANetDataModule`
 5. **Callbacks** — Build early stopping and checkpointing
 6. **Logger** — Build MLflow, TensorBoard, or CSV logger
@@ -101,6 +101,6 @@ best_ckpt = trainer.checkpoint_callback.best_model_path
 Pass a checkpoint path to resume from:
 
 ```bash
-dnanet task=train data=dnanet_rd model=unet training=segmentation \
+dnanet task=train data=dnanet_rd model=unet train=segmentation \
     checkpoint=outputs/.../checkpoints/best.ckpt
 ```

@@ -7,7 +7,7 @@ This guide walks through training your first model with DNANet.
 The simplest command trains a U-Net on the NFI R&D dataset:
 
 ```bash
-dnanet task=train data=dnanet_rd model=unet training=segmentation
+dnanet task=train data=dnanet_rd model=unet train=segmentation
 ```
 
 This will:
@@ -25,20 +25,20 @@ Hydra allows overriding any config parameter from the command line:
 
 ```bash
 # Limit dataset size for quick testing
-dnanet task=train data=dnanet_rd model=unet training=segmentation data.limit=20
+dnanet task=train data=dnanet_rd model=unet train=segmentation data.dataset.limit=20
 
 # Change hyperparameters
-dnanet task=train data=dnanet_rd model=unet training=segmentation \
-    training.learning_rate=0.001 \
-    training.max_epochs=50 \
-    training.batch_size=8
+dnanet task=train data=dnanet_rd model=unet train=segmentation \
+    train.learning_rate=0.001 \
+    train.max_epochs=50 \
+    train.batch_size=8
 
 # Use a different logger
-dnanet task=train data=dnanet_rd model=unet training=segmentation \
+dnanet task=train data=dnanet_rd model=unet train=segmentation \
     logging=tensorboard
 
 # Use ProvedIt dataset with GlobalFiler kit
-dnanet task=train data=provedit model=unet training=segmentation
+dnanet task=train data=provedit model=unet train=segmentation
 ```
 
 ## 3. Evaluate a Trained Model
@@ -46,20 +46,21 @@ dnanet task=train data=provedit model=unet training=segmentation
 ```bash
 dnanet task=evaluate \
     data=dnanet_rd model=unet \
-    checkpoint=outputs/2024-01-01_12-00-00/checkpoints/best-epoch=10-val_loss=0.1234.ckpt \
-    evaluation=segmentation
+    checkpoint=outputs/2024-01-01_12-00-00/checkpoints/epoch-010-val_loss-0.1234.ckpt \
+    evaluate=segmentation
 ```
 
 ## 4. Cross-Validation
 
 ```bash
 dnanet task=cross_validate \
-    data=dnanet_rd model=unet training=segmentation \
-    training.n_folds=5
+    data=dnanet_rd model=unet train=segmentation \
+    splitting=cross_validate
 ```
 
-This trains 5 models (one per fold), evaluates each on its held-out fold,
-and reports aggregate metrics with mean and standard deviation.
+This trains one model per fold (6 by default, set with `splitting.k_folds`),
+evaluates each on its held-out fold, and reports aggregate metrics with
+mean and standard deviation.
 
 ## 5. Programmatic Usage
 
@@ -77,8 +78,8 @@ with initialize(config_path='../conf'):
         overrides=[
             'data=dnanet_rd',
             'model=unet',
-            'training=segmentation',
-            'data.limit=50',
+            'train=segmentation',
+            'data.dataset.limit=50',
         ],
     )
 
