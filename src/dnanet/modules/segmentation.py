@@ -88,6 +88,19 @@ class SegmentationModule(BaseTaskModule):
             }
         )
 
+    @property
+    def ignore_index(self) -> int | None:
+        """Target value that marks positions to leave out, as defined by the loss."""
+        return getattr(self.loss_fn, 'ignore_index', None)
+
+    def _metric_inputs(self, preds: Tensor, y: Tensor) -> tuple[Tensor, Tensor]:
+        """Flatten predictions and targets, leaving out the positions the loss ignores."""
+        preds, y = preds.reshape(-1), y.reshape(-1)
+        if self.ignore_index is not None:
+            keep = y != self.ignore_index
+            preds, y = preds[keep], y[keep]
+        return preds, y.int()
+
     def compute_step_outputs(
         self,
         batch: tuple[Tensor, Tensor] | tuple[Tensor, Tensor, Any],
@@ -101,14 +114,14 @@ class SegmentationModule(BaseTaskModule):
             Scalar loss plus flattened prediction/target tensors for metrics.
         """
         loss, preds, y = self._compute_loss_and_probabilities(batch)
-        return loss, preds.reshape(-1), y.reshape(-1).int()
+        return loss, *self._metric_inputs(preds, y)
 
     def compute_test_step_outputs(
         self,
         batch: tuple[Tensor, Tensor] | tuple[Tensor, Tensor, Any],
     ) -> tuple[Tensor, Tensor, Tensor, Tensor]:
         loss, preds, y = self._compute_loss_and_probabilities(batch)
-        return loss, preds.reshape(-1), y.reshape(-1).int(), preds
+        return loss, *self._metric_inputs(preds, y), preds
 
     def compute_validation_step_outputs(
         self,
@@ -152,7 +165,12 @@ class MultiClassSegmentationModule(SegmentationModule):
 
     def __init__(self, ignore_index: int | None = None, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
-        self._ignore_index = ignore_index if ignore_index else -100
+        self._ignore_index = ignore_index
+
+    @property
+    def ignore_index(self) -> int | None:
+        """The configured ignore index, or the one of the loss when not configured."""
+        return super().ignore_index if self._ignore_index is None else self._ignore_index
 
     def _compute_loss_and_probabilities(
         self, batch: tuple[Tensor, Tensor] | tuple[Tensor, Tensor, Any]
@@ -165,12 +183,6 @@ class MultiClassSegmentationModule(SegmentationModule):
         best_class = torch.argmax(preds, dim=1)
 
         loss = self.loss_fn(logits, y)
-
-        # Filter out ignored class from predictions for metric computation
-        # (torchmetrics Multiclass* don't support ignore_index)
-        if self._ignore_index != -100:
-            mask = y != self._ignore_index
-            best_class = best_class[mask]
 
         return loss, best_class.detach(), y
 
