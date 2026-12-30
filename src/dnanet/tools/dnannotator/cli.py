@@ -42,7 +42,7 @@ def main() -> None:
     # instantiate dataset
     data_cfg = cfg.get('data')
     dataset: HIDDataset = instantiate(data_cfg.dataset)
-    dataset._transform = None
+    dataset.set_transform(None)
 
     labeltool_cfs = cfg.get('tools')
 
