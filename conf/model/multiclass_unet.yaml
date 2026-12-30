@@ -18,3 +18,7 @@ loss:
 
 data_transform:
   _target_: dnanet.data.transformer.SegmentationTransformer
+  # Scaling of the input RFU. The defaults feed raw RFU, as the released checkpoints expect.
+  # Evaluation and inference take these values from the checkpoint's config.
+  log_scale: false  # log1p-scale the input
+  max_rfu: null  # normalisation ceiling; the input is mapped to [0, 1] when set

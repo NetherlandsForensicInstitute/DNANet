@@ -15,3 +15,8 @@ dataset:
   datasets:
     - ${data.dataset_1.dataset}
     - ${data.dataset_2.dataset}
+
+# Explicit test sets of both datasets; every entry applies to both.
+test_set:
+  - ${oc.select:data.dataset_1.test_set,null}
+  - ${oc.select:data.dataset_2.test_set,null}

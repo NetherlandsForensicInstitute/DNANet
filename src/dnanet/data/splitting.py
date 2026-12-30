@@ -1,15 +1,19 @@
 from __future__ import annotations
 
+import os
 import inspect
 from typing import TYPE_CHECKING, Any, cast
+from pathlib import Path
+from functools import cached_property
 
 from loguru import logger
-from torch.utils.data import Subset, Dataset, ConcatDataset
+from torch.utils.data import Subset, Dataset, ConcatDataset, IterableDataset
 
 from dnanet.data.dataset import TransformableDataset
 
 
 if TYPE_CHECKING:
+    from dnanet.data.image import HIDImage
     from dnanet.data.strategies.datasets.dataset import DatasetStrategy
 
 
@@ -57,8 +61,16 @@ def dataset_splitter(dataset: AnyDataset, **split_kwargs: Any) -> FractionalSpli
         Returns (dataset, None, None).
 
     Options equal to ``STRATEGY_DEFAULT`` are not passed to the strategy.
+
+    ``test_set`` names files or folders to hold out as the test set. The
+    remaining samples are split as usual, without ``test_fraction``; see
+    :func:`_hold_out_test_set`. It cannot be combined with ``k_folds``.
     """
     split_kwargs = {k: v for k, v in split_kwargs.items() if v != STRATEGY_DEFAULT}
+    test_set = flatten_test_set(split_kwargs.pop('test_set', None))
+    if test_set:
+        return _split_around_test_set(dataset, test_set, **split_kwargs)
+
     val_fraction = split_kwargs.get('val_fraction')
     k_folds = split_kwargs.get('k_folds')
 
@@ -95,6 +107,173 @@ def dataset_splitter(dataset: AnyDataset, **split_kwargs: Any) -> FractionalSpli
                 f'Unrecognised split_kwargs combination: {split_kwargs}. '
                 'Provide val_fraction for fractional splits or k_folds (without val_fraction) for k-fold.'
             )
+
+
+class _HoldoutRemainder(Subset):
+    """The samples that remain after holding out a test set, still splittable.
+
+    Strategies are written against datasets, so besides being a ``Subset`` this
+    offers the per-sample accessors that strategies read. All of them use the
+    positions within the remainder.
+    """
+
+    @cached_property
+    def images(self) -> list[HIDImage]:
+        images = self.dataset.images  # type: ignore[attr-defined]
+        return [images[i] for i in self.indices]
+
+    @property
+    def dataset_strategy(self) -> DatasetStrategy:
+        return self.dataset.dataset_strategy  # type: ignore[attr-defined]
+
+    @property
+    def transform(self) -> Any:
+        return getattr(self.dataset, 'transform', None)
+
+    def get_image(self, index: int) -> HIDImage:
+        return self.dataset.get_image(self.indices[index])  # type: ignore[attr-defined]
+
+    def get_stub_image(self, index: int) -> HIDImage:
+        return self.images[index]
+
+
+def flatten_test_set(test_set: Any) -> list[str]:
+    """Return the entries of a test_set option as a flat list; ``None`` means no entries.
+
+    Nested lists occur when a config combines the test sets of several datasets.
+    """
+    if test_set is None:
+        return []
+    if isinstance(test_set, (str, int)):
+        return [str(test_set)]
+    return [entry for item in test_set for entry in flatten_test_set(item)]
+
+
+def _split_around_test_set(
+    dataset: AnyDataset, test_set: list[str], **split_kwargs: Any
+) -> FractionalSplitResult:
+    """Hold out ``test_set`` and split the remaining samples like any other dataset."""
+    if split_kwargs.get('k_folds') is not None:
+        raise ValueError(
+            'test_set cannot be combined with k_folds splitting. '
+            'Set data.test_set=null to cross-validate on all samples.'
+        )
+    if split_kwargs.pop('test_fraction', None):
+        logger.warning('test_fraction is ignored, because test_set defines the test set')
+
+    remainder, test = _hold_out_test_set(dataset, test_set)
+    if split_kwargs.get('val_fraction') is not None:
+        # Accept 0, for training on everything that is not held out.
+        split_kwargs['val_fraction'] = float(split_kwargs['val_fraction'])
+    train, val, _ = dataset_splitter(remainder, **split_kwargs)
+    return train, val, test
+
+
+def _hold_out_test_set(dataset: AnyDataset, test_set: list[str]) -> tuple[AnyDataset, Dataset]:
+    """Partition a dataset into (remainder, test).
+
+    An entry selects the files whose name (with or without extension) it equals,
+    or all files in the folder it names. Only the path below the dataset root
+    counts. In a ConcatDataset, entries apply to every sub-dataset.
+
+    Raises:
+        ValueError: If an entry matches nothing, or nothing remains to train on.
+    """
+    parts = dataset.datasets if isinstance(dataset, ConcatDataset) else [dataset]
+    remainders: list[Any] = []
+    held_out: list[Any] = []
+    unmatched = set(test_set)
+    for part in parts:
+        rest_idx: list[int] = []
+        test_idx: list[int] = []
+        for i, names in enumerate(_selectable_names(part)):
+            matches = names.intersection(test_set)
+            unmatched -= matches
+            (test_idx if matches else rest_idx).append(i)
+        if not test_idx:
+            remainders.append(part)
+            continue
+        held_out.append(_select(part, test_idx, Subset))
+        if rest_idx:
+            remainders.append(_select(part, rest_idx, _HoldoutRemainder))
+            _warn_about_shared_samples(part, test_idx, rest_idx)
+
+    if unmatched:
+        raise ValueError(
+            f'test_set entries match no file or folder in the dataset: {sorted(unmatched)}'
+        )
+    if not remainders:
+        raise ValueError('test_set covers the entire dataset; nothing left to train on')
+
+    if isinstance(dataset, ConcatDataset):
+        return ConcatDataset(remainders), ConcatDataset(held_out)
+    return remainders[0], held_out[0]
+
+
+def _select(dataset: Any, indices: list[int], subset_class: type[Subset]) -> Any:
+    """Select samples, with the dataset's own ``subset`` when it is not indexable."""
+    if isinstance(dataset, IterableDataset):
+        return dataset.subset(indices)  # type: ignore[attr-defined]
+    return subset_class(dataset, indices)
+
+
+def _selectable_names(dataset: Any) -> list[set[str]]:
+    """Return, per sample, the test_set entries that would select it."""
+    if not hasattr(dataset, 'images'):
+        raise ValueError(f'test_set requires a dataset with .images, got {type(dataset).__name__}')
+    paths = [Path(image.path).absolute() for image in dataset.images]
+    root = _dataset_root(dataset)
+    if root is None or not all(path.is_relative_to(root) for path in paths):
+        # Unknown root: at least leave out the folders that all samples share.
+        root = Path(os.path.commonpath([path.parent for path in paths]))
+
+    names = []
+    for path in paths:
+        relative = path.relative_to(root)
+        folders = relative.parents[:-1]  # without '.', the root itself
+        names.append(
+            {relative.stem, relative.name, relative.as_posix()}
+            | {folder.name for folder in folders}
+            | {folder.as_posix() for folder in folders}
+        )
+    return names
+
+
+def _dataset_root(dataset: Any) -> Path | None:
+    root = getattr(dataset, 'root', None)
+    if root is None:
+        # PeakWindowDataset wraps the dataset that has the root.
+        root = getattr(getattr(dataset, '_base_dataset', None), 'root', None)
+    return None if root is None else Path(root).absolute()
+
+
+def _warn_about_shared_samples(dataset: Any, test_idx: list[int], rest_idx: list[int]) -> None:
+    """Warn when a sample group ends up in the test set as well as in the rest."""
+    strategy = dataset.dataset_strategy
+    # Strategies that do not derive from DatasetStrategy only have a sample ID.
+    group_of = getattr(strategy, 'get_leakage_group', None) or getattr(
+        strategy, 'get_sample_id', None
+    )
+    if group_of is None:
+        return
+    images = dataset.images
+    try:
+        test_groups, rest_groups = (
+            {group_of(Path(images[i].path).name) for i in indices} - {None}
+            for indices in (test_idx, rest_idx)
+        )
+    except Exception as error:  # noqa: BLE001 - a failing check must not prevent the split
+        logger.debug('Could not check the test_set for shared samples: {}', error)
+        return
+    if shared := sorted(map(str, test_groups & rest_groups)):
+        logger.warning(
+            'test_set holds out only part of {} group(s) of related samples; the rest is used for '
+            'training/validation, so test results may be too optimistic. Hold out whole groups '
+            'to avoid this: {}{}',
+            len(shared),
+            ', '.join(shared[:10]),
+            ', ...' if len(shared) > 10 else '',
+        )
 
 
 def _apply_single_dataset_splitting(

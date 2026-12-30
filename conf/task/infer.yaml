@@ -14,3 +14,11 @@ save_predictions: false
 save_plots: false
 save_json: true
 device: null
+
+# -- Input preprocessing --
+# null: as in the training config next to the checkpoint (<output_dir>/config.yaml for
+# <output_dir>/checkpoints/*.ckpt), or unscaled RFU with the superior baseline if there is none.
+log_scale: null
+max_rfu: null          # 0 turns the normalisation off
+baseline_method: null  # classic, superior, or enhanced
+data_loading_strategy: null  # raw, analyzed, or superior

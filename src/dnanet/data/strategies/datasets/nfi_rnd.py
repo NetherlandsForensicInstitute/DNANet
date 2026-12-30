@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import re
 import csv
+import warnings
 from typing import TYPE_CHECKING, Dict, List, Tuple, Iterable, Generator
 from pathlib import Path
 from itertools import groupby
@@ -44,6 +45,8 @@ if TYPE_CHECKING:
 class NFIRnDStrategy(DatasetStrategy):
     """Strategy for the NFI R&D mixture dataset."""
 
+    # Deprecated: pass ``read_annotation_heights=True`` to the constructor instead.
+    # Still honoured as the default for subclasses that set it.
     READ_ANNOTATION_HEIGHTS: bool = False
     # R&D filename pattern: digit + letter + digit (e.g. "1A2")
     _RD_PREFIX_RE = re.compile(r'^\d[A-F]\d')
@@ -57,12 +60,21 @@ class NFIRnDStrategy(DatasetStrategy):
         '6': ['Z', 'AA', 'AB', 'AC', 'AD'],
     }
 
-    def __init__(self, annotation_type: str, span_annotations_path: PathLike | None = None):
+    def __init__(
+        self,
+        annotation_type: str,
+        span_annotations_path: PathLike | None = None,
+        read_annotation_heights: bool | None = None,
+    ):
         """Initialize the NFI R&D dataset strategy.
 
         Args:
             annotation_type: The type of annotation to use.
             span_annotations_path: The path to the span annotations. When None, defaults to data_path/span_annotations
+            read_annotation_heights: Parse the analyst allele heights from the
+                DTH/DTL AlleleReports; other annotation types have no heights.
+                Part of the cache signature. Defaults to False, or to the
+                deprecated ``READ_ANNOTATION_HEIGHTS`` of a subclass.
 
         Available annotation types:
         - ground_truth: use ground truth annotations (allele annotation)
@@ -72,11 +84,27 @@ class NFIRnDStrategy(DatasetStrategy):
         """
         self.annotation_type = annotation_type
         self._span_annotations_path = span_annotations_path
+        self._read_annotation_heights = read_annotation_heights
         self._annotation_source_files: list[Path] = []
+
+        if read_annotation_heights is None and self.READ_ANNOTATION_HEIGHTS:
+            warnings.warn(
+                'READ_ANNOTATION_HEIGHTS is deprecated; pass read_annotation_heights=True '
+                f'to {type(self).__name__} instead.',
+                DeprecationWarning,
+                stacklevel=2,
+            )
 
         assert annotation_type in ['DTH', 'DTL', 'ground_truth', 'span'], (
             f'Invalid annotation type: {annotation_type}'
         )
+
+    @property
+    def read_annotation_heights(self) -> bool:
+        """Whether analyst allele heights are parsed from the AlleleReports."""
+        if self._read_annotation_heights is None:
+            return self.READ_ANNOTATION_HEIGHTS
+        return self._read_annotation_heights
 
     def cache_signature(self) -> dict:
         return {
@@ -85,7 +113,7 @@ class NFIRnDStrategy(DatasetStrategy):
             'span_annotations_path': (
                 str(self._span_annotations_path) if self._span_annotations_path else None
             ),
-            'read_annotation_heights': self.READ_ANNOTATION_HEIGHTS,
+            'read_annotation_heights': self.read_annotation_heights,
         }
 
     def annotation_source_files(self, root_path: PathLike) -> list[Path]:
@@ -139,7 +167,10 @@ class NFIRnDStrategy(DatasetStrategy):
         match self.annotation_type:
             case 'DTH' | 'DTL':
                 hid_to_annotation = self._parse_analyst_annotation(
-                    path, self.annotation_type, scaling_strategy
+                    path,
+                    self.annotation_type,
+                    scaling_strategy,
+                    read_annotation_heights=self.read_annotation_heights,
                 )
                 source_files.extend(analyst_sources)
             case 'ground_truth':
@@ -187,7 +218,11 @@ class NFIRnDStrategy(DatasetStrategy):
 
     @classmethod
     def _parse_analyst_annotation(
-        cls, path: Path, annotation_type: str, scaling_strategy: ScalingStrategy
+        cls,
+        path: Path,
+        annotation_type: str,
+        scaling_strategy: ScalingStrategy,
+        read_annotation_heights: bool = False,
     ) -> dict[str, AlleleAnnotation | None]:
         """Parse analyst-call annotations and map them back to HID files.
 
@@ -197,10 +232,18 @@ class NFIRnDStrategy(DatasetStrategy):
         """
         hid_to_annotation_path = list(path.rglob('*hid_to_annotation*'))
 
+        # Only pass the option when it differs from the class default, so that
+        # subclasses overriding parse_annotations(source, scaling) keep working.
+        options = (
+            {}
+            if read_annotation_heights == cls.READ_ANNOTATION_HEIGHTS
+            else {'read_annotation_heights': read_annotation_heights}
+        )
+
         annotation_txt_files = list(path.rglob('*AlleleReport.txt'))
         annotation_name_to_annotation: Dict[str, AlleleAnnotation] = {}
         for txt_file in annotation_txt_files:
-            _annotation = cls.parse_annotations(txt_file, scaling_strategy)
+            _annotation = cls.parse_annotations(txt_file, scaling_strategy, **options)
 
             if _annotation:
                 annotation_name_to_annotation.update(_annotation)
@@ -371,6 +414,11 @@ class NFIRnDStrategy(DatasetStrategy):
         raise ValueError(f'Cannot extract sample ID from R&D filename: {file_name}')
 
     @classmethod
+    def get_leakage_group(cls, file_name: str) -> str:
+        """Group by mixture dataset, as all its mixtures share the same donors."""
+        return f'Mixture dataset {cls.get_sample_id(file_name)[0]}'
+
+    @classmethod
     def find_annotation_file(cls, sample_path: Path, annotation_dir: Path) -> Path | None:
         """Find the TXT annotation file that contains this sample.
 
@@ -418,7 +466,10 @@ class NFIRnDStrategy(DatasetStrategy):
 
     @classmethod
     def parse_annotations(
-        cls, annotation_source: PathLike, scaling_strategy: ScalingStrategy
+        cls,
+        annotation_source: PathLike,
+        scaling_strategy: ScalingStrategy,
+        read_annotation_heights: bool | None = None,
     ) -> Dict[str, AlleleAnnotation]:
         """Parse manually called alleles from an annotation text file.
 
@@ -428,10 +479,15 @@ class NFIRnDStrategy(DatasetStrategy):
         Args:
             annotation_source: Path to the annotation CSV/TSV/TXT file.
             scaling_strategy: The scaling strategy to use for the annotations.
+            read_annotation_heights: Parse analyst allele heights when the
+                file carries Height columns. ``None`` uses the class default.
 
         Returns:
             List of Markers with their alleles, or ``None`` if not found.
         """
+        if read_annotation_heights is None:
+            read_annotation_heights = cls.READ_ANNOTATION_HEIGHTS
+
         if os.stat(annotation_source).st_size == 0:
             logger.debug('Skipping empty annotation file: {}', annotation_source)
             return {}
@@ -447,7 +503,11 @@ class NFIRnDStrategy(DatasetStrategy):
             filtered = (row for row in reader if row)  # skips empty lines
             for sample, rows in groupby(filtered, lambda row: row[0]):
                 sample_annotation = cls._parse_sample_annotations(
-                    rows, allele_cols, height_cols, scaling_strategy
+                    rows,
+                    allele_cols,
+                    height_cols,
+                    scaling_strategy,
+                    read_annotation_heights=read_annotation_heights,
                 )
                 annotation_mapping[sample] = AlleleAnnotation(sample_annotation)
 
@@ -460,6 +520,7 @@ class NFIRnDStrategy(DatasetStrategy):
         allele_cols: Iterable[int],
         height_cols: Iterable[int],
         scaling_strategy: ScalingStrategy,
+        read_annotation_heights: bool = False,
     ) -> list[Marker]:
         """Parse annotation rows for a single sample into Markers."""
         markers: list[Marker] = []
@@ -474,7 +535,7 @@ class NFIRnDStrategy(DatasetStrategy):
             alleles = frozenset(
                 Allele(
                     name=allele_name,
-                    height=float(row[height_col]) if cls.READ_ANNOTATION_HEIGHTS else None,
+                    height=float(row[height_col]) if read_annotation_heights else None,
                 )
                 for allele_col, height_col in zip(allele_cols, height_cols, strict=True)
                 if (allele_name := row[allele_col].strip('OB_'))

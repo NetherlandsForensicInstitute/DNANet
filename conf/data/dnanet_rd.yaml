@@ -17,7 +17,13 @@ dataset:
   allow_missing_annotations: false
   include_size_standard: true
   data_loading_strategy: superior  # raw, analyzed, or superior
+  # classic, superior, or enhanced; used with data_loading_strategy=superior. Ladders always use superior.
+  baseline_method: superior
   adjustment_of_annotations: top  # top, complete, or null
+  # Min RFU for a scanpoint to count as a peak during adjustment. Labels without such a peak are
+  # removed from the scanpoint mask only: the alleles stay in the allele annotation, so allele
+  # metrics still expect them and count them as misses.
+  annotation_peak_threshold: 0
   transform: ${oc.select:model.data_transform_active,${oc.select:model.data_transform,null}}  # get transform from training/evaluation task, or null if not defined
   load_in_memory: false
   cache_dir: data/cache/dnanet_rd
@@ -30,3 +36,6 @@ stratify_noc: false
 # Keep replicates of the same mixture (shared donors) on the same side of the
 # split. The splitting configs forward this key to NFIRnDStrategy._split.
 genotype_aware: true
+# Files or folders (names or paths below `root`) to hold out as the test set. The other samples are
+# split by val_fraction; test_fraction is ignored. null = no explicit test set.
+test_set: null

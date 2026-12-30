@@ -75,6 +75,36 @@ class TestSegmentationTransformer:
         assert y.shape == (3, 4, 1)
         assert torch.all(y == 0)
 
+    def test_default_scaling_preserves_raw_input(self):
+        """Defaults must keep the legacy raw-RFU input so released
+        segmentation checkpoints stay compatible."""
+        data = np.array([[[0.0], [42.5], [9999.0]]], dtype=np.float32)
+        image = _make_fake_image(data=data)
+
+        x, _ = SegmentationTransformer()(image)
+
+        assert torch.equal(x, torch.tensor(data, dtype=torch.float32))
+
+    def test_log_scale_matches_independent_computation(self):
+        data = np.array([[[0.0], [42.5], [9999.0], [40000.0]]], dtype=np.float32)
+        image = _make_fake_image(data=data)
+
+        x, _ = SegmentationTransformer(log_scale=True, max_rfu=32768)(image)
+
+        t = torch.tensor(data, dtype=torch.float32)
+        expected = torch.log1p(t.clamp(0.0, 32768.0)) / torch.log1p(torch.tensor(32768.0))
+        expected = expected.clamp(0.0, 1.0)
+        assert torch.allclose(x, expected)
+
+    def test_linear_scale_matches_independent_computation(self):
+        data = np.array([[[0.0], [42.5], [9999.0], [40000.0]]], dtype=np.float32)
+        image = _make_fake_image(data=data)
+
+        x, _ = SegmentationTransformer(log_scale=False, max_rfu=32768)(image)
+
+        expected = (torch.tensor(data, dtype=torch.float32) / 32768.0).clamp(0.0, 1.0)
+        assert torch.allclose(x, expected)
+
 
 class TestCombinedTransformer:
     def test_returns_full_image_peak_inputs_and_annotation_target(self, monkeypatch):

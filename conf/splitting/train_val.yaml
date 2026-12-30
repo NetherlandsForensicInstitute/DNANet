@@ -3,3 +3,4 @@ test_fraction: 0.0
 seed: ${seed}
 stratify_noc: ${oc.select:data.stratify_noc,null}
 genotype_aware: ${oc.select:data.genotype_aware,null}
+test_set: ${oc.select:data.test_set,null}

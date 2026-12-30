@@ -15,7 +15,13 @@ dataset:
   skip_if_invalid_ladder: true
   include_size_standard: true
   data_loading_strategy: superior  # raw, analyzed, or superior
+  # classic, superior, or enhanced; used with data_loading_strategy=superior. Ladders always use superior.
+  baseline_method: superior
   adjustment_of_annotations: top  # top, complete, or null
+  # Min RFU for a scanpoint to count as a peak during adjustment. Labels without such a peak are
+  # removed from the scanpoint mask only: the alleles stay in the allele annotation, so allele
+  # metrics still expect them and count them as misses.
+  annotation_peak_threshold: 0
   transform: ${oc.select:model.data_transform_active,${oc.select:model.data_transform,null}} # task-specific transform (e.g. evaluate wraps it), falls back to model's base transform
   load_in_memory: false
   cache_dir: data/cache/provedit
@@ -25,3 +31,6 @@ dataset:
 # Not set (`???`): `train_val` then splits at random, the other splitting configs
 # use the default of ProvedItStrategy, which balances the number of contributors.
 stratify_noc: ???
+# Files or folders (names or paths below `root`) to hold out as the test set. The other samples are
+# split by val_fraction; test_fraction is ignored. null = no explicit test set.
+test_set: null

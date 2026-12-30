@@ -74,6 +74,41 @@ class TestDiceLoss:
         assert 0.0 <= l1.item() <= 1.0
         assert 0.0 <= l2.item() <= 1.0
 
+    def test_ignore_index_matches_unmasked_subset(self):
+        """ignore_index must exclude masked positions from every term
+        of the Dice coefficient (needed for masked / sub-AT labels)."""
+        torch.manual_seed(0)
+        inputs = torch.randn(2, 5, 8)
+        targets = torch.zeros(2, 5, 8)
+        targets[:, :, :3] = 1.0
+        targets[:, :, 6:] = -1.0  # masked / ignore region
+
+        loss = DiceLoss(smooth=1.0, ignore_index=-1)(inputs, targets)
+
+        # Independent computation over the unmasked subset only.
+        keep = targets != -1
+        probs = torch.sigmoid(inputs)[keep]
+        truth = targets[keep]
+        intersection = (probs * truth).sum()
+        expected = 1.0 - (2.0 * intersection + 1.0) / (probs.sum() + truth.sum() + 1.0)
+        assert torch.allclose(loss, expected)
+
+    def test_ignore_index_default_unchanged(self):
+        """ignore_index=None must reproduce the previous behaviour exactly
+        so released checkpoints stay compatible."""
+        torch.manual_seed(1)
+        inputs = torch.randn(2, 6)
+        targets = torch.randint(0, 2, (2, 6)).float()
+
+        loss_default = DiceLoss(smooth=1.0)(inputs, targets)
+        loss_explicit = DiceLoss(smooth=1.0, ignore_index=None)(inputs, targets)
+
+        probs = torch.sigmoid(inputs).reshape(-1)
+        truth = targets.reshape(-1)
+        expected = 1.0 - (2.0 * (probs * truth).sum() + 1.0) / (probs.sum() + truth.sum() + 1.0)
+        assert torch.allclose(loss_default, expected)
+        assert torch.equal(loss_default, loss_explicit)
+
 
 class TestFocalLoss:
     """Tests for FocalLoss."""

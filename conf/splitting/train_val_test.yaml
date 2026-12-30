@@ -5,3 +5,4 @@ seed: ${seed}
 # dataset strategy's own default applies.
 stratify_noc: ${oc.select:data.stratify_noc,strategy_default}
 genotype_aware: ${oc.select:data.genotype_aware,strategy_default}
+test_set: ${oc.select:data.test_set,null}

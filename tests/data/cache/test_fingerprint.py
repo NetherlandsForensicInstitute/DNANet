@@ -73,6 +73,8 @@ class TestComputeKey:
             {'adjustment_of_annotations': None},
             {'skip_if_invalid_ladder': False},
             {'allow_missing_annotations': True},
+            {'annotation_peak_threshold': 50},
+            {'baseline_method': 'classic'},
         ],
     )
     def test_each_flag_changes_key(self, base_kwargs, override):

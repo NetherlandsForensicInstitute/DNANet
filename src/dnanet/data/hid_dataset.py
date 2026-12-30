@@ -58,6 +58,7 @@ from dnanet.data.preprocessing.peaks import (
     find_peak_idx_near_or_in_range,
     find_absolute_peak_idx_in_range,
 )
+from dnanet.data.preprocessing.baseline import get_baseline_method
 from dnanet.data.ladders.ladder_allele_catalog import LadderAlleleCatalog
 
 
@@ -144,8 +145,31 @@ class HIDDataset(Dataset, TransformableDataset):
         # When set and ``root`` is missing/empty, download it from this HF dataset repo.
         hf_repo_id: str | None = None,
         hf_revision: str | None = None,
+        # Minimum RFU for a scanpoint to count as a peak while adjusting
+        # annotations ('top'/'complete'). Part of the cache key: changing it
+        # changes the cached label placement. Only the scanpoint mask is
+        # affected: alleles without a peak above the threshold stay in
+        # ``allele_annotation``, so allele metrics count them as misses.
+        annotation_peak_threshold: int = 0,
+        # Baseline subtraction for data_loading_strategy='superior' (see
+        # BASELINE_METHODS). Applies to the samples and to the annotation
+        # adjustment; ladders are always loaded with 'superior', because ladder
+        # peak detection is tuned to it.
+        baseline_method: str = 'superior',
     ) -> None:
         super().__init__()
+
+        # Validate before downloading or building anything: a missing threshold
+        # would otherwise only surface as a TypeError halfway through the build.
+        if isinstance(annotation_peak_threshold, bool) or not isinstance(
+            annotation_peak_threshold, (int, float)
+        ):
+            raise ValueError(
+                'annotation_peak_threshold must be a number (RFU); use 0 to keep every '
+                f'peak, got {annotation_peak_threshold!r}'
+            )
+
+        get_baseline_method(baseline_method)  # raises on unknown names
 
         self.root = Path(root)
         if hf_repo_id is not None:
@@ -154,9 +178,11 @@ class HIDDataset(Dataset, TransformableDataset):
         self.skip_if_invalid_ladder = skip_if_invalid_ladder
         self.include_size_standard = include_size_standard
         self.data_loading_strategy = data_loading_strategy
+        self.baseline_method = baseline_method
         self._transform = transform
         self.load_in_memory = load_in_memory
         self.allow_missing_annotations = allow_missing_annotations
+        self.annotation_peak_threshold = annotation_peak_threshold
         self._scaling = scaling_strategy
         self._dataset_strategy = dataset_strategy
         self._default_panel = self._scaling.panel
@@ -177,6 +203,8 @@ class HIDDataset(Dataset, TransformableDataset):
             adjustment_of_annotations=self.adjustment_of_annotations,
             skip_if_invalid_ladder=self.skip_if_invalid_ladder,
             allow_missing_annotations=self.allow_missing_annotations,
+            annotation_peak_threshold=self.annotation_peak_threshold,
+            baseline_method=self.baseline_method,
         )
 
         self._cache_validate = cache_validate
@@ -194,6 +222,8 @@ class HIDDataset(Dataset, TransformableDataset):
             adjustment_of_annotations=self.adjustment_of_annotations,
             skip_if_invalid_ladder=self.skip_if_invalid_ladder,
             allow_missing_annotations=self.allow_missing_annotations,
+            annotation_peak_threshold=self.annotation_peak_threshold,
+            baseline_method=self.baseline_method,
         )
 
         self._resolve_cache(config_payload)
@@ -383,6 +413,7 @@ class HIDDataset(Dataset, TransformableDataset):
                 adjusted_panel=current_panel,
                 include_size_standard=self.include_size_standard,
                 data_loading_strategy=self.data_loading_strategy,
+                baseline_method=self.baseline_method,
                 allele_annotation=allele_annotation,
                 load_in_memory=True,  # force in-memory just long enough to write it
             )
@@ -403,6 +434,7 @@ class HIDDataset(Dataset, TransformableDataset):
                     scaling_strategy=self._scaling,
                     profile_data=image.data if self.adjustment_of_annotations else None,
                     adjustment_type=self.adjustment_of_annotations,
+                    threshold=self.annotation_peak_threshold,
                 )
             elif isinstance(annotation, SpanAnnotation):
                 # Adjustment runs per class-layer on the 3-D tensor before
@@ -413,6 +445,7 @@ class HIDDataset(Dataset, TransformableDataset):
                         profile=image,
                         span_annotation=annotation,
                         adjustment_type=self.adjustment_of_annotations,
+                        threshold=self.annotation_peak_threshold,
                     )
                     scanpoint_annotation = ScanpointAnnotation(adjusted_2d)
                 else:
@@ -672,6 +705,8 @@ class HIDDataset(Dataset, TransformableDataset):
             path=entry.path,
             scaling_strategy=self._scaling,
             include_size_standard=self.include_size_standard,
+            data_loading_strategy=self.data_loading_strategy,
+            baseline_method=self.baseline_method,
             load_in_memory=False,
         )
 
@@ -717,6 +752,8 @@ class HIDDataset(Dataset, TransformableDataset):
             scaling_strategy=self._scaling,
             adjusted_panel=adjusted_panel,
             include_size_standard=self.include_size_standard,
+            data_loading_strategy=self.data_loading_strategy,
+            baseline_method=self.baseline_method,
             allele_annotation=allele_annotation,
             load_in_memory=False,
             meta=meta,

@@ -26,11 +26,15 @@ class DiceLoss(nn.Module):
 
     Args:
         smooth: Laplace smoothing term to avoid division by zero.
+        ignore_index: Target value marking positions to exclude from every
+            term of the Dice coefficient (mirrors ``CrossEntropyLoss``).
+            ``None`` (default) keeps the previous all-positions behaviour.
     """
 
-    def __init__(self, smooth: float = 1.0) -> None:
+    def __init__(self, smooth: float = 1.0, ignore_index: int | None = None) -> None:
         super().__init__()
         self.smooth = smooth
+        self.ignore_index = ignore_index
 
     def forward(self, inputs: Tensor, targets: Tensor) -> Tensor:
         """Compute Dice loss.
@@ -46,6 +50,11 @@ class DiceLoss(nn.Module):
 
         inputs_flat = inputs.reshape(-1)
         targets_flat = targets.reshape(-1)
+
+        if self.ignore_index is not None:
+            keep = targets_flat != self.ignore_index
+            inputs_flat = inputs_flat[keep]
+            targets_flat = targets_flat[keep]
 
         intersection = (inputs_flat * targets_flat).sum()
         dice = (2.0 * intersection + self.smooth) / (

@@ -92,6 +92,10 @@ class DNANetInfer:
         save_plots: bool = False,
         output_dir: str | Path | None = None,
         device: str | None = None,
+        log_scale: bool | None = None,
+        max_rfu: int | None = None,
+        baseline_method: str | None = None,
+        data_loading_strategy: str | None = None,
     ) -> InferenceResult:
         """Run inference on HID profiles.
 
@@ -111,6 +115,11 @@ class DNANetInfer:
             save_plots: Save EPG visualizations to disk.
             output_dir: Base directory for saved outputs.
             device: Torch device ('cuda', 'cpu', or None for auto-detect).
+            log_scale: Apply log1p scaling to the model input. This and the next
+                three options default to the training config next to the checkpoint.
+            max_rfu: RFU ceiling for normalising the model input; 0 turns it off.
+            baseline_method: 'classic', 'superior' or 'enhanced'.
+            data_loading_strategy: 'raw', 'analyzed' or 'superior'.
 
         Returns:
             Complete inference results.
@@ -123,6 +132,10 @@ class DNANetInfer:
             checkpoint=checkpoint,
             scaling_strategy=scaling_strategy,
             device=device,
+            log_scale=log_scale,
+            max_rfu=max_rfu,
+            baseline_method=baseline_method,
+            data_loading_strategy=data_loading_strategy,
         )
         return pipeline.run(
             hid_profiles=hid_profiles,

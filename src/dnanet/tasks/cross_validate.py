@@ -29,6 +29,7 @@ from dnanet.tasks.train import (
     _validate_dataset_for_callbacks,
 )
 from dnanet.data.splitting import KFoldSplitResult, dataset_splitter
+from dnanet.data.datamodule import with_train_transform
 
 
 if TYPE_CHECKING:
@@ -117,6 +118,11 @@ def run(
     _transform = getattr(dataset, 'transform', None)
     collate_fn = _transform.collate_fn if _transform is not None else default_collate
 
+    # The folds use their own loaders instead of the configured data module, so
+    # apply the module's train-only transform here.
+    train_transform_cfg = OmegaConf.select(cfg, 'train.data_module.train_transform')
+    train_transform = instantiate(train_transform_cfg) if train_transform_cfg else None
+
     k_folds = len(folds)
     logger.info('Starting {}-fold cross-validation', k_folds)
 
@@ -154,7 +160,7 @@ def run(
             _configure_module_for_callbacks(cfg, module)
 
             train_loader = DataLoader(
-                train_set,
+                with_train_transform(train_set, train_transform),
                 batch_size=cfg.train.batch_size,
                 shuffle=True,
                 num_workers=cfg.train.num_workers,

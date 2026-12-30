@@ -150,12 +150,14 @@ def run(cfg: DictConfig) -> None:
         caller=cfg.get('caller', 'nearest'),
         prediction_threshold=cfg.get('prediction_threshold', 0.5),
         confidence_threshold=cfg.get('confidence_threshold', None),
-        batch_size=cfg.get('batch_size', 1),
-        num_workers=cfg.get('num_workers', 0),
         save_predictions=cfg.get('save_predictions', False),
         save_plots=cfg.get('save_plots', False),
         output_dir=output_dir,
         device=cfg.get('device', None),
+        log_scale=cfg.get('log_scale'),
+        max_rfu=cfg.get('max_rfu'),
+        baseline_method=cfg.get('baseline_method'),
+        data_loading_strategy=cfg.get('data_loading_strategy'),
     )
 
     # Save results

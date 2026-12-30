@@ -38,7 +38,10 @@ class PerRFUOutcomeCallback(Callback):
 
     def on_test_epoch_start(self, trainer: L.Trainer, pl_module: L.LightningModule) -> None:
         """Reset RFU outcome state before test epoch starts."""
-        del trainer, pl_module
+        del trainer
+        if self.metric.ignore_index is None:
+            # Skip the positions that the loss and the other metrics skip.
+            self.metric.ignore_index = getattr(pl_module, 'ignore_index', None)
         logger.warning('Per-RFU outcome logging may create large output files.')
         self.metric.reset()
 
