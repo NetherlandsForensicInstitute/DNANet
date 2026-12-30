@@ -135,7 +135,7 @@ class MyDatasetStrategy(DatasetStrategy):
         # Extract unique sample ID from filename
         ...
 
-    # ... implement remaining abstract methods
+    # ... implement remaining abstract methods, including _split (see below)
 ```
 
 2. **Create a config** in `conf/data/my_dataset.yaml` and point
@@ -161,3 +161,68 @@ dataset_strategy:
 ```
 
 3. **Run**: `dnanet task=train data=my_dataset model=unet train=segmentation`
+
+### Splitting contract
+
+`_split` decides which profiles end up in train, validation and test. The
+framework calls it through `DatasetStrategy.split` with keyword arguments
+taken from the selected `conf/splitting/` config. The strategy may live
+outside the `dnanet` package; `_target_` only needs an importable class.
+
+| Call | Arguments that select it | Return value |
+|------|--------------------------|--------------|
+| Train/val | `fraction`, `test_fraction=0.0` | `(train, val)` |
+| Train/val/test | `fraction`, `test_fraction` above 0 | `(train, val, test)` |
+| K-fold | `k_folds` | list of `(train, val)`, one per fold |
+| K-fold with a test set | first `fraction` alone, then `k_folds` on the first part | `(rest, test)`, then the list of folds |
+
+- `fraction` is the **training** fraction of the whole dataset
+  (`1 - val_fraction - test_fraction`). `test_fraction` is also relative to
+  the whole dataset. It is left out of the k-fold calls, so give it a default.
+- `seed` is passed when the splitting config sets it. The same seed should
+  give the same split, because evaluation repeats the split to recover the
+  test set.
+- Other keys of the splitting config are passed along too, such as
+  `val_fraction`, `stratify_noc` and `genotype_aware`. Any of them can be
+  absent or `None`, meaning the dataset config does not set the option.
+- Always accept `**kwargs`, so that options your dataset does not support are
+  ignored instead of raising a `TypeError`.
+- Return `torch.utils.data.Subset` objects of the `dataset` you were given,
+  with indices counting from 0 within it. In the second step of a k-fold split
+  with a test set, `dataset` is itself a `Subset`; `cls._unwrap(dataset)`
+  handles both cases.
+
+A plain percentage split is valid. Stratifying by number of contributors or
+keeping related profiles together is optional, but consider it when the
+dataset contains replicates: a random split can put replicates of one sample
+in both train and validation. A complete minimal implementation:
+
+```python
+import numpy as np
+from torch.utils.data import Subset
+
+
+@classmethod
+def _split(cls, dataset, fraction=None, k_folds=None, seed=None, test_fraction=0.0, **kwargs):
+    _, index_map = cls._unwrap(dataset)
+    order = np.random.default_rng(seed).permutation(len(index_map)).tolist()
+
+    if k_folds is not None:
+        folds = [order[i::k_folds] for i in range(k_folds)]
+        return [
+            (Subset(dataset, [i for f in folds if f is not val for i in f]), Subset(dataset, val))
+            for val in folds
+        ]
+
+    n_train = round(len(order) * fraction)
+    if not test_fraction:
+        return Subset(dataset, order[:n_train]), Subset(dataset, order[n_train:])
+
+    n_test = round(len(order) * test_fraction)
+    n_val = len(order) - n_train - n_test
+    return (
+        Subset(dataset, order[:n_train]),
+        Subset(dataset, order[n_train : n_train + n_val]),
+        Subset(dataset, order[n_train + n_val :]),
+    )
+```
