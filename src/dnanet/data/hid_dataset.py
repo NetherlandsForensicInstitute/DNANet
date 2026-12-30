@@ -144,8 +144,24 @@ class HIDDataset(Dataset, TransformableDataset):
         # When set and ``root`` is missing/empty, download it from this HF dataset repo.
         hf_repo_id: str | None = None,
         hf_revision: str | None = None,
+        # Minimum RFU for a scanpoint to count as a peak while adjusting
+        # annotations ('top'/'complete'). Part of the cache key: changing it
+        # changes the cached label placement. Only the scanpoint mask is
+        # affected: alleles without a peak above the threshold stay in
+        # ``allele_annotation``, so allele metrics count them as misses.
+        annotation_peak_threshold: int = 0,
     ) -> None:
         super().__init__()
+
+        # Validate before downloading or building anything: a missing threshold
+        # would otherwise only surface as a TypeError halfway through the build.
+        if isinstance(annotation_peak_threshold, bool) or not isinstance(
+            annotation_peak_threshold, (int, float)
+        ):
+            raise ValueError(
+                'annotation_peak_threshold must be a number (RFU); use 0 to keep every '
+                f'peak, got {annotation_peak_threshold!r}'
+            )
 
         self.root = Path(root)
         if hf_repo_id is not None:
@@ -157,6 +173,7 @@ class HIDDataset(Dataset, TransformableDataset):
         self._transform = transform
         self.load_in_memory = load_in_memory
         self.allow_missing_annotations = allow_missing_annotations
+        self.annotation_peak_threshold = annotation_peak_threshold
         self._scaling = scaling_strategy
         self._dataset_strategy = dataset_strategy
         self._default_panel = self._scaling.panel
@@ -177,6 +194,7 @@ class HIDDataset(Dataset, TransformableDataset):
             adjustment_of_annotations=self.adjustment_of_annotations,
             skip_if_invalid_ladder=self.skip_if_invalid_ladder,
             allow_missing_annotations=self.allow_missing_annotations,
+            annotation_peak_threshold=self.annotation_peak_threshold,
         )
 
         self._cache_validate = cache_validate
@@ -194,6 +212,7 @@ class HIDDataset(Dataset, TransformableDataset):
             adjustment_of_annotations=self.adjustment_of_annotations,
             skip_if_invalid_ladder=self.skip_if_invalid_ladder,
             allow_missing_annotations=self.allow_missing_annotations,
+            annotation_peak_threshold=self.annotation_peak_threshold,
         )
 
         self._resolve_cache(config_payload)
@@ -403,6 +422,7 @@ class HIDDataset(Dataset, TransformableDataset):
                     scaling_strategy=self._scaling,
                     profile_data=image.data if self.adjustment_of_annotations else None,
                     adjustment_type=self.adjustment_of_annotations,
+                    threshold=self.annotation_peak_threshold,
                 )
             elif isinstance(annotation, SpanAnnotation):
                 # Adjustment runs per class-layer on the 3-D tensor before
@@ -413,6 +433,7 @@ class HIDDataset(Dataset, TransformableDataset):
                         profile=image,
                         span_annotation=annotation,
                         adjustment_type=self.adjustment_of_annotations,
+                        threshold=self.annotation_peak_threshold,
                     )
                     scanpoint_annotation = ScanpointAnnotation(adjusted_2d)
                 else:

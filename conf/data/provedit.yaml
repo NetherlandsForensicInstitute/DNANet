@@ -16,6 +16,10 @@ dataset:
   include_size_standard: true
   data_loading_strategy: superior  # raw, analyzed, or superior
   adjustment_of_annotations: top  # top, complete, or null
+  # Min RFU for a scanpoint to count as a peak during adjustment. Labels without such a peak are
+  # removed from the scanpoint mask only: the alleles stay in the allele annotation, so allele
+  # metrics still expect them and count them as misses.
+  annotation_peak_threshold: 0
   transform: ${oc.select:model.data_transform_active,${oc.select:model.data_transform,null}} # task-specific transform (e.g. evaluate wraps it), falls back to model's base transform
   load_in_memory: false
   cache_dir: data/cache/provedit
