@@ -30,6 +30,7 @@ from sklearn.model_selection import (
 from dnanet.core.types import PathLike
 from dnanet.core.constants import LabelCategory
 from dnanet.core.annotation import Annotation, SpanAnnotation, AlleleAnnotation
+from dnanet.data.cache.fingerprint import source_stamps
 from dnanet.data.strategies.scaling.scaling import ScalingStrategy
 from dnanet.data.strategies.datasets.dataset import FileCategory, DatasetStrategy
 from dnanet.data.strategies.datasets.nfi_rnd import NFIRnDStrategy
@@ -79,6 +80,8 @@ class NFICaseStrategy(DatasetStrategy):  # noqa: D101
         Finds all .HID files and their corresponding annotation and ladder.
         Since this involves a lot of files and subdirectories, the result is cached into the user's /tmp folder
         when running for the first time, allowing subsequent runs to load the files faster compared to doing a full walk again.
+        The cached result includes the parsed annotations, so it is only used while the files they were parsed from
+        are unchanged.
 
         Args:
             root_path: The path in which to find the data, must contain a 'hids', and 'annotations' folder.
@@ -100,11 +103,17 @@ class NFICaseStrategy(DatasetStrategy):  # noqa: D101
         ).hexdigest()
         cache_file = self._CACHE_DIR / f'collect-{cache_key}'
 
+        sources = source_stamps(self.annotation_source_files(root_path), root=Path(root_path))
+
         if cache_file.exists():
-            logger.info(f'Reading collect_dataset_files from cache: {cache_file}')
             with cache_file.open('rb') as f:
-                yield from pickle.load(f)
-            return
+                cached = pickle.load(f)
+            # Files written by older versions hold a bare list, without sources.
+            if isinstance(cached, dict) and cached['sources'] == sources:
+                logger.info(f'Reading collect_dataset_files from cache: {cache_file}')
+                yield from cached['results']
+                return
+            logger.info(f'Annotation files changed, ignoring cache: {cache_file}')
 
         results = list(self._collect_dataset_files_uncached(root_path, scaling_strategy, **kwargs))
 
@@ -118,9 +127,25 @@ class NFICaseStrategy(DatasetStrategy):  # noqa: D101
 
         cache_file.parent.mkdir(exist_ok=True, parents=True)
         with cache_file.open('wb') as f:
-            pickle.dump(results, f)
+            pickle.dump({'sources': sources, 'results': results}, f)
 
         yield from results
+
+    def annotation_source_files(self, root_path: PathLike) -> list[Path]:
+        """The files that determine which profiles are used and how they are labelled."""
+        path = Path(root_path)
+        sources: list[Path] = []
+        if self.annotation_type == 'span':
+            sources += (Path(self._span_annotations_path or path / 'span_annotations')).rglob(
+                '*.csv'
+            )
+        elif self.annotation_type is not None:
+            sources += self._list_annotation_files(path / 'annotations')
+            if self.annotation_type != 'ATLT':
+                sources.append(path / 'runid_type.csv')
+        if self._exclude_path:
+            sources.append(Path(self._exclude_path))
+        return sorted(sources)
 
     def _collect_dataset_files_uncached(
         self,
@@ -287,7 +312,7 @@ class NFICaseStrategy(DatasetStrategy):  # noqa: D101
             'seed': self.seed,
             'shuffle_limit': self.shuffle_limit,
             **(
-                {'subfolder_selection': tuple(set(self._subfolder_selection))}
+                {'subfolder_selection': sorted(set(self._subfolder_selection))}
                 if self._subfolder_selection
                 else {}
             ),
@@ -344,13 +369,14 @@ class NFICaseStrategy(DatasetStrategy):  # noqa: D101
 
     @classmethod
     def find_annotation_files(cls, annotations_folder: Path):  # noqa: D102
-        # Collect annotation files
-        annotations = annotations_folder.iterdir()
         return {
             annotation.stem.split('_')[0]: annotation
-            for annotation in annotations
-            if annotation.suffix in ('.txt', '.csv')
+            for annotation in cls._list_annotation_files(annotations_folder)
         }
+
+    @staticmethod
+    def _list_annotation_files(annotations_folder: Path) -> list[Path]:
+        return [f for f in annotations_folder.iterdir() if f.suffix in ('.txt', '.csv')]
 
     @classmethod
     def _scan_directory_structure(cls, path: PathLike, cache: bool = True):

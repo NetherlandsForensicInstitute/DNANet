@@ -92,7 +92,7 @@ def compute_key(
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
 
 
-def _source_stamps(source_paths: Iterable[Path], root: Path | None = None) -> list[dict[str, Any]]:
+def source_stamps(source_paths: Iterable[Path], root: Path | None = None) -> list[dict[str, Any]]:
     """Build stamps for fingerprint validation.
 
     Uses content_hash (sha256 of file contents) as the primary
@@ -131,7 +131,7 @@ def compute_fingerprint(
     root: Path | None = None,
 ) -> dict[str, Any]:
     """Build the fingerprint dict (config + source stamps + combined hash)."""
-    stamps = _source_stamps(source_paths, root=root)
+    stamps = source_stamps(source_paths, root=root)
     digest_input = json.dumps({'config': config_payload, 'sources': stamps}, sort_keys=True).encode()
     return {
         'cache_version': CACHE_VERSION,
